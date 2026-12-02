@@ -25,15 +25,18 @@ internal object WidgetRenderer {
     private const val FALLBACK_WIDTH = 150
     private const val FALLBACK_HEIGHT = 150
 
-    private val CELL_NUMBERS = intArrayOf(
-        R.id.w_n1, R.id.w_n2, R.id.w_n3, R.id.w_n4, R.id.w_n5
-    )
-    private val CELL_LABELS = intArrayOf(
-        R.id.w_l1, R.id.w_l2, R.id.w_l3, R.id.w_l4, R.id.w_l5
-    )
-    private val CELL_CONTAINERS = intArrayOf(
-        R.id.w_cell1, R.id.w_cell2, R.id.w_cell3, R.id.w_cell4, R.id.w_cell5
-    )
+    private val CELL_NUMBERS = intArrayOf(R.id.w_n1, R.id.w_n2, R.id.w_n3)
+    private val CELL_LABELS = intArrayOf(R.id.w_l1, R.id.w_l2, R.id.w_l3)
+    private val CELL_CONTAINERS = intArrayOf(R.id.w_cell1, R.id.w_cell2, R.id.w_cell3)
+
+    private val LIST_SHORT_ROWS = intArrayOf(R.id.w_row1, R.id.w_row2, R.id.w_row3)
+    private val LIST_SHORT_NUMBERS = intArrayOf(R.id.w_ld1, R.id.w_ld2, R.id.w_ld3)
+    private val LIST_SHORT_TITLES = intArrayOf(R.id.w_lt1, R.id.w_lt2, R.id.w_lt3)
+
+    private val LIST_FULL_ROWS = intArrayOf(R.id.w_row1, R.id.w_row2, R.id.w_row3, R.id.w_row4, R.id.w_row5)
+    private val LIST_FULL_NUMBERS = intArrayOf(R.id.w_ld1, R.id.w_ld2, R.id.w_ld3, R.id.w_ld4, R.id.w_ld5)
+    private val LIST_FULL_TITLES = intArrayOf(R.id.w_lt1, R.id.w_lt2, R.id.w_lt3, R.id.w_lt4, R.id.w_lt5)
+    private val LIST_FULL_SUBS = intArrayOf(R.id.w_ls1, R.id.w_ls2, R.id.w_ls3, R.id.w_ls4, R.id.w_ls5)
 
     fun build(
         context: Context,
@@ -55,13 +58,21 @@ internal object WidgetRenderer {
 
         val content = WidgetContentFactory.build(config, dates, width, height)
         val colors = WidgetColors.resolve(config.theme, appDarkTheme, config.palette)
-        val fonts = fontsFor(
+        val single = content as? WidgetContent.Single
+        val layout = layoutFor(
             bucket = content.bucket,
             widthDp = width,
             heightDp = height,
-            cellsCount = content.cellsCount(),
+            titleChars = content.titleChars(),
             maxDigits = content.maxNumeralLength(),
-            titleChars = content.tinyTitleChars()
+            cellsCount = content.cellsCount(),
+            hasCaption = single?.caption != null,
+            hasSubtitle = single?.subtitle != null,
+            hasMilestone = single?.milestone != null,
+            hasNotes = single?.notes != null,
+            captionChars = content.captionChars(),
+            heroDigits = content.heroDigits(),
+            maxLabelChars = content.maxLabelChars()
         )
         Log.d(
             TAG,
@@ -69,29 +80,33 @@ internal object WidgetRenderer {
                 " minH=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)}" +
                 " maxW=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)}" +
                 " maxH=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)}]" +
-                " use=${width}x$height bucket=${content.bucket} mode=${config.mode}" +
-                " fonts[t=${fonts.title} lines=${fonts.titleLines} n=${fonts.number}" +
-                " l=${fonts.label} big=${fonts.big}" +
-                " tot=${fonts.total} h=${fonts.hint} notes=${fonts.notes}]" +
+                " use=${width}x$height bucket=${content.bucket} wide=${layout.wide}" +
+                " mode=${config.mode} fonts[t=${layout.title} hero=${layout.hero}" +
+                " n=${layout.number} l=${layout.label} cap=${layout.caption}]" +
                 " content=${content.javaClass.simpleName}"
         )
 
         return when (content) {
             is WidgetContent.Empty -> empty(context, widgetId, content.bucket, colors)
             is WidgetContent.Multiple -> when (content.bucket) {
-                SizeBucket.FULL -> listFull(context, widgetId, content, colors, fonts, clickToConfig)
-                else -> listShort(context, widgetId, content, colors, fonts, clickToConfig)
+                SizeBucket.FULL -> listFull(context, widgetId, content, colors, width, height, clickToConfig)
+                else -> listShort(context, widgetId, content, colors, width, height, clickToConfig)
             }
-            is WidgetContent.Single -> when (content.bucket) {
-                SizeBucket.TINY -> tiny(context, widgetId, content, colors, fonts, clickToConfig)
-                SizeBucket.SHORT -> short(context, widgetId, content, colors, fonts, clickToConfig)
-                SizeBucket.FULL -> full(context, widgetId, content, colors, fonts, clickToConfig)
+            is WidgetContent.Single -> when {
+                content.bucket == SizeBucket.TINY ->
+                    tiny(context, widgetId, content, colors, layout, clickToConfig)
+                content.bucket == SizeBucket.SHORT ->
+                    short(context, widgetId, content, colors, layout, clickToConfig)
+                layout.wide ->
+                    fullWide(context, widgetId, content, colors, layout, clickToConfig)
+                else ->
+                    full(context, widgetId, content, colors, layout, clickToConfig)
             }
         }
     }
 
     // -----------------------------------------------------------------------
-    // 1x1
+    // 1×1
     // -----------------------------------------------------------------------
 
     private fun tiny(
@@ -99,40 +114,39 @@ internal object WidgetRenderer {
         widgetId: Int,
         content: WidgetContent.Single,
         colors: WidgetColors,
-        fonts: WidgetFonts,
+        layout: WidgetLayout,
         clickToConfig: Boolean
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_tiny)
-        views.setup(context, widgetId, colors, clickToConfig = clickToConfig, R.layout.widget_tiny)
+        views.setup(context, widgetId, colors, clickToConfig, padsFor(SizeBucket.TINY))
         views.setViewVisibility(R.id.w_content, View.VISIBLE)
         views.setViewVisibility(R.id.w_empty, View.GONE)
 
-        // Название даты в 1×1 не помещается рядом с числом, поэтому сверху
-        // стоит само название: «Не курю». Пояснение «всего дней» в тесной
-        // ячейке заменяло название и мешало понять, о какой дате речь.
-        views.setViewVisibility(R.id.w_title, View.VISIBLE)
-        // Число уже подписано строкой сверху — третья строка только съедала
-        // высоту и обрезалась в ячейке 1×1.
-        views.setViewVisibility(R.id.w_big_label, View.GONE)
-        views.setViewVisibility(R.id.w_caption, if (content.caption != null) View.VISIBLE else View.GONE)
-
         views.setTextViewText(R.id.w_title, content.tinyTitle)
         views.setTextViewText(R.id.w_big, content.big)
-        views.setTextViewText(R.id.w_big_label, content.bigLabel)
-        if (content.caption != null) views.setTextViewText(R.id.w_caption, content.caption)
+        views.setTextViewText(R.id.w_big_label, content.heroLabel)
+        views.setViewVisibility(R.id.w_big_label, if (layout.showLabel) View.VISIBLE else View.GONE)
 
-        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, fonts.title)
-        views.setTextViewTextSize(R.id.w_big, TypedValue.COMPLEX_UNIT_SP, fonts.big)
-        views.setTextViewTextSize(R.id.w_caption, TypedValue.COMPLEX_UNIT_SP, fonts.hint)
+        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, layout.title)
+        views.setTextViewTextSize(R.id.w_big, TypedValue.COMPLEX_UNIT_SP, layout.hero)
+        views.setTextViewTextSize(R.id.w_big_label, TypedValue.COMPLEX_UNIT_SP, layout.heroLabel)
 
         views.setTextColor(R.id.w_title, colors.muted)
         views.setTextColor(R.id.w_big, colors.text)
-        views.setTextColor(R.id.w_caption, colors.muted)
+        views.setTextColor(R.id.w_big_label, colors.muted)
+
+        val caption = content.caption
+        views.setViewVisibility(R.id.w_caption, if (caption != null) View.VISIBLE else View.GONE)
+        if (caption != null) {
+            views.setTextViewText(R.id.w_caption, caption)
+            views.setTextColor(R.id.w_caption, colors.muted)
+            views.setTextViewTextSize(R.id.w_caption, TypedValue.COMPLEX_UNIT_SP, layout.caption)
+        }
         return views
     }
 
     // -----------------------------------------------------------------------
-    // Широкий и низкий (2x1, 3x1, 4x1)
+    // Полоса в один ряд (2×1, 3×1, 4×1)
     // -----------------------------------------------------------------------
 
     private fun short(
@@ -140,34 +154,43 @@ internal object WidgetRenderer {
         widgetId: Int,
         content: WidgetContent.Single,
         colors: WidgetColors,
-        fonts: WidgetFonts,
+        layout: WidgetLayout,
         clickToConfig: Boolean
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_short)
-        views.setup(
-            context,
-            widgetId,
-            colors,
-            clickToConfig = clickToConfig,
-            R.layout.widget_short,
-            tight = fonts.titleLines > 1
-        )
+        views.setup(context, widgetId, colors, clickToConfig, padsFor(SizeBucket.SHORT))
         views.setViewVisibility(R.id.w_content, View.VISIBLE)
         views.setViewVisibility(R.id.w_empty, View.GONE)
 
         views.setTextViewText(R.id.w_title, content.title)
-        views.setTextViewText(R.id.w_total, content.total)
         views.setTextColor(R.id.w_title, colors.text)
-        views.setTextColor(R.id.w_total, colors.accent)
-        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, fonts.title)
-        views.setTextViewTextSize(R.id.w_total, TypedValue.COMPLEX_UNIT_SP, fonts.total)
+        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, layout.title)
 
-        views.fillCells(content.cells, colors, fonts)
+        val caption = content.caption
+        views.setViewVisibility(
+            R.id.w_caption,
+            if (caption != null && layout.capInline) View.VISIBLE else View.GONE
+        )
+        if (caption != null) {
+            views.setTextViewText(R.id.w_caption, caption)
+            views.setTextColor(R.id.w_caption, colors.muted)
+            views.setTextViewTextSize(R.id.w_caption, TypedValue.COMPLEX_UNIT_SP, layout.caption)
+        }
+
+        views.setTextViewText(R.id.w_hero_num, content.big)
+        views.setTextColor(R.id.w_hero_num, colors.accent)
+        views.setTextViewTextSize(R.id.w_hero_num, TypedValue.COMPLEX_UNIT_SP, layout.hero)
+        views.setTextViewText(R.id.w_hero_label, content.heroLabel)
+        views.setTextColor(R.id.w_hero_label, colors.muted)
+        views.setTextViewTextSize(R.id.w_hero_label, TypedValue.COMPLEX_UNIT_SP, layout.heroLabel)
+
+        views.dividers(context, layout, colors)
+        views.fillCells(if (layout.showCells) content.cells else emptyList(), colors, layout, context)
         return views
     }
 
     // -----------------------------------------------------------------------
-    // Крупный (2x2 и больше)
+    // Крупная узкая ячейка (2×2, 2×3)
     // -----------------------------------------------------------------------
 
     private fun full(
@@ -175,56 +198,97 @@ internal object WidgetRenderer {
         widgetId: Int,
         content: WidgetContent.Single,
         colors: WidgetColors,
-        fonts: WidgetFonts,
+        layout: WidgetLayout,
         clickToConfig: Boolean
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_full)
-        views.setup(context, widgetId, colors, clickToConfig = clickToConfig, R.layout.widget_full)
+        views.setup(context, widgetId, colors, clickToConfig, padsFor(SizeBucket.FULL))
         views.setViewVisibility(R.id.w_content, View.VISIBLE)
         views.setViewVisibility(R.id.w_empty, View.GONE)
 
         views.setTextViewText(R.id.w_title, content.title)
         views.setTextColor(R.id.w_title, colors.text)
-        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, fonts.title)
+        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, layout.title)
 
         views.setViewVisibility(R.id.w_caption, if (content.caption != null) View.VISIBLE else View.GONE)
         if (content.caption != null) {
             views.setTextViewText(R.id.w_caption, content.caption)
             views.setTextColor(R.id.w_caption, colors.muted)
-            views.setTextViewTextSize(R.id.w_caption, TypedValue.COMPLEX_UNIT_SP, fonts.hint)
+            views.setTextViewTextSize(R.id.w_caption, TypedValue.COMPLEX_UNIT_SP, layout.caption)
         }
-
         views.setViewVisibility(R.id.w_subtitle, if (content.subtitle != null) View.VISIBLE else View.GONE)
         if (content.subtitle != null) {
             views.setTextViewText(R.id.w_subtitle, content.subtitle)
             views.setTextColor(R.id.w_subtitle, colors.muted)
-            views.setTextViewTextSize(R.id.w_subtitle, TypedValue.COMPLEX_UNIT_SP, fonts.hint)
+            views.setTextViewTextSize(R.id.w_subtitle, TypedValue.COMPLEX_UNIT_SP, layout.hint)
         }
 
-        views.fillCells(content.cells, colors, fonts)
+        views.setTextViewText(R.id.w_hero_num, content.big)
+        views.setTextColor(R.id.w_hero_num, colors.accent)
+        views.setTextViewTextSize(R.id.w_hero_num, TypedValue.COMPLEX_UNIT_SP, layout.hero)
+        views.setTextViewText(R.id.w_hero_label, content.heroLabel)
+        views.setTextColor(R.id.w_hero_label, colors.muted)
+        views.setTextViewTextSize(R.id.w_hero_label, TypedValue.COMPLEX_UNIT_SP, layout.heroLabel)
 
-        views.setTextViewText(R.id.w_total, content.total)
-        views.setTextColor(R.id.w_total, colors.accent)
-        views.setTextViewTextSize(R.id.w_total, TypedValue.COMPLEX_UNIT_SP, fonts.total)
-
-        views.setViewVisibility(R.id.w_milestone, if (content.milestone != null) View.VISIBLE else View.GONE)
-        if (content.milestone != null) {
-            views.setTextViewText(R.id.w_milestone, content.milestone)
-            views.setTextColor(R.id.w_milestone, colors.muted)
-            views.setTextViewTextSize(R.id.w_milestone, TypedValue.COMPLEX_UNIT_SP, fonts.hint)
-        }
-
-        views.setViewVisibility(R.id.w_notes, if (content.notes != null) View.VISIBLE else View.GONE)
-        if (content.notes != null) {
-            views.setTextViewText(R.id.w_notes, content.notes)
-            views.setTextColor(R.id.w_notes, colors.text)
-            views.setTextViewTextSize(R.id.w_notes, TypedValue.COMPLEX_UNIT_SP, fonts.notes)
-        }
+        val cellsVisible = content.cells.isNotEmpty() && layout.showCells
+        views.setViewVisibility(R.id.w_cells, if (cellsVisible) View.VISIBLE else View.GONE)
+        views.fillCells(if (cellsVisible) content.cells else emptyList(), colors, layout, context)
+        views.setBottom(content.milestone, content.notes, colors, layout, R.id.w_milestone, R.id.w_notes)
         return views
     }
 
     // -----------------------------------------------------------------------
-    // Несколько дат
+    // Крупная широкая ячейка (4×2, 4×4)
+    // -----------------------------------------------------------------------
+
+    private fun fullWide(
+        context: Context,
+        widgetId: Int,
+        content: WidgetContent.Single,
+        colors: WidgetColors,
+        layout: WidgetLayout,
+        clickToConfig: Boolean
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_full_wide)
+        views.setup(context, widgetId, colors, clickToConfig, padsFor(SizeBucket.FULL))
+        views.setViewVisibility(R.id.w_content, View.VISIBLE)
+        views.setViewVisibility(R.id.w_empty, View.GONE)
+
+        views.setTextViewText(R.id.w_title, content.title)
+        views.setTextColor(R.id.w_title, colors.text)
+        views.setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, layout.title)
+
+        // В широкой ячейке дата стоит рядом с названием; если её нет, но есть
+        // полная дата со временем — показываем её там же.
+        val headCaption = content.caption ?: content.subtitle
+        views.setViewVisibility(R.id.w_caption, if (headCaption != null) View.VISIBLE else View.GONE)
+        if (headCaption != null) {
+            views.setTextViewText(R.id.w_caption, headCaption)
+            views.setTextColor(R.id.w_caption, colors.muted)
+            views.setTextViewTextSize(R.id.w_caption, TypedValue.COMPLEX_UNIT_SP, layout.caption)
+        }
+
+        views.setTextViewText(R.id.w_hero_num, content.big)
+        views.setTextColor(R.id.w_hero_num, colors.accent)
+        views.setTextViewTextSize(R.id.w_hero_num, TypedValue.COMPLEX_UNIT_SP, layout.hero)
+        views.setTextViewText(R.id.w_hero_label, content.heroLabel)
+        views.setTextColor(R.id.w_hero_label, colors.muted)
+        views.setTextViewTextSize(R.id.w_hero_label, TypedValue.COMPLEX_UNIT_SP, layout.heroLabel)
+
+        views.dividers(context, layout, colors)
+        views.fillCells(if (layout.showCells) content.cells else emptyList(), colors, layout, context)
+
+        // Высокая широкая ячейка (4×4): блоки расходятся по высоте, иначе
+        // содержимое висит посреди пустого прямоугольника.
+        val stretched = layout.gap >= 12f
+        views.setViewVisibility(R.id.w_spacer, if (stretched) View.VISIBLE else View.GONE)
+
+        views.setBottom(content.milestone, content.notes, colors, layout, R.id.w_milestone, R.id.w_notes)
+        return views
+    }
+
+    // -----------------------------------------------------------------------
+    // Список дат
     // -----------------------------------------------------------------------
 
     private fun listShort(
@@ -232,32 +296,33 @@ internal object WidgetRenderer {
         widgetId: Int,
         content: WidgetContent.Multiple,
         colors: WidgetColors,
-        fonts: WidgetFonts,
+        width: Int,
+        height: Int,
         clickToConfig: Boolean
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_list_short)
-        views.setup(context, widgetId, colors, clickToConfig = clickToConfig, R.layout.widget_list_short)
+        views.setup(context, widgetId, colors, clickToConfig, padsFor(content.bucket, list = true))
         views.setViewVisibility(R.id.w_content, View.VISIBLE)
         views.setViewVisibility(R.id.w_empty, View.GONE)
 
-        views.setTextViewText(R.id.w_list_title, context.getString(R.string.widget_list_header))
-        views.setTextColor(R.id.w_list_title, colors.muted)
-        views.setTextViewTextSize(R.id.w_list_title, TypedValue.COMPLEX_UNIT_SP, fonts.label)
-
-        val rows = intArrayOf(R.id.w_row1, R.id.w_row2, R.id.w_row3)
-        val numbers = intArrayOf(R.id.w_ld1, R.id.w_ld2, R.id.w_ld3)
-        val titles = intArrayOf(R.id.w_lt1, R.id.w_lt2, R.id.w_lt3)
-
-        for (index in rows.indices) {
+        val layout = listLayoutFor(content.bucket, width, height, content.rows.size)
+        val density = context.resources.displayMetrics.density
+        for (index in LIST_SHORT_ROWS.indices) {
             val row = content.rows.getOrNull(index)
-            views.setViewVisibility(rows[index], if (row != null) View.VISIBLE else View.GONE)
-            if (row == null) continue
-            views.setTextViewText(numbers[index], row.number)
-            views.setTextViewText(titles[index], row.title)
-            views.setTextColor(numbers[index], colors.accent)
-            views.setTextColor(titles[index], colors.text)
-            views.setTextViewTextSize(numbers[index], TypedValue.COMPLEX_UNIT_SP, fonts.number)
-            views.setTextViewTextSize(titles[index], TypedValue.COMPLEX_UNIT_SP, fonts.title)
+            val visible = row != null && index < layout.count
+            views.setViewVisibility(LIST_SHORT_ROWS[index], if (visible) View.VISIBLE else View.GONE)
+            if (!visible) continue
+            views.setTextViewText(LIST_SHORT_NUMBERS[index], row!!.number)
+            views.setTextViewText(LIST_SHORT_TITLES[index], row.title)
+            views.setTextColor(LIST_SHORT_NUMBERS[index], colors.accent)
+            views.setTextColor(LIST_SHORT_TITLES[index], colors.text)
+            views.setTextViewTextSize(LIST_SHORT_NUMBERS[index], TypedValue.COMPLEX_UNIT_SP, layout.number)
+            views.setTextViewTextSize(LIST_SHORT_TITLES[index], TypedValue.COMPLEX_UNIT_SP, layout.title)
+            views.setInt(
+                LIST_SHORT_NUMBERS[index],
+                "setMinimumWidth",
+                (layout.number * 1.4f * density).toInt()
+            )
         }
         return views
     }
@@ -267,36 +332,40 @@ internal object WidgetRenderer {
         widgetId: Int,
         content: WidgetContent.Multiple,
         colors: WidgetColors,
-        fonts: WidgetFonts,
+        width: Int,
+        height: Int,
         clickToConfig: Boolean
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_list_full)
-        views.setup(context, widgetId, colors, clickToConfig = clickToConfig, R.layout.widget_list_full)
+        views.setup(context, widgetId, colors, clickToConfig, padsFor(content.bucket, list = true))
         views.setViewVisibility(R.id.w_content, View.VISIBLE)
         views.setViewVisibility(R.id.w_empty, View.GONE)
 
+        val layout = listLayoutFor(content.bucket, width, height, content.rows.size)
+        val density = context.resources.displayMetrics.density
         views.setTextViewText(R.id.w_list_title, context.getString(R.string.widget_list_header))
         views.setTextColor(R.id.w_list_title, colors.muted)
-        views.setTextViewTextSize(R.id.w_list_title, TypedValue.COMPLEX_UNIT_SP, fonts.label)
+        views.setTextViewTextSize(R.id.w_list_title, TypedValue.COMPLEX_UNIT_SP, layout.header)
 
-        val rows = intArrayOf(R.id.w_row1, R.id.w_row2, R.id.w_row3, R.id.w_row4, R.id.w_row5)
-        val numbers = intArrayOf(R.id.w_ld1, R.id.w_ld2, R.id.w_ld3, R.id.w_ld4, R.id.w_ld5)
-        val titles = intArrayOf(R.id.w_lt1, R.id.w_lt2, R.id.w_lt3, R.id.w_lt4, R.id.w_lt5)
-        val subs = intArrayOf(R.id.w_ls1, R.id.w_ls2, R.id.w_ls3, R.id.w_ls4, R.id.w_ls5)
-
-        for (index in rows.indices) {
+        for (index in LIST_FULL_ROWS.indices) {
             val row = content.rows.getOrNull(index)
-            views.setViewVisibility(rows[index], if (row != null) View.VISIBLE else View.GONE)
-            if (row == null) continue
-            views.setTextViewText(numbers[index], row.number)
-            views.setTextViewText(titles[index], row.title)
-            views.setTextViewText(subs[index], row.sub)
-            views.setTextColor(numbers[index], colors.accent)
-            views.setTextColor(titles[index], colors.text)
-            views.setTextColor(subs[index], colors.muted)
-            views.setTextViewTextSize(numbers[index], TypedValue.COMPLEX_UNIT_SP, fonts.number)
-            views.setTextViewTextSize(titles[index], TypedValue.COMPLEX_UNIT_SP, fonts.title)
-            views.setTextViewTextSize(subs[index], TypedValue.COMPLEX_UNIT_SP, fonts.hint)
+            val visible = row != null && index < layout.count
+            views.setViewVisibility(LIST_FULL_ROWS[index], if (visible) View.VISIBLE else View.GONE)
+            if (!visible) continue
+            views.setTextViewText(LIST_FULL_NUMBERS[index], row!!.number)
+            views.setTextViewText(LIST_FULL_TITLES[index], row.title)
+            views.setTextViewText(LIST_FULL_SUBS[index], row.sub)
+            views.setTextColor(LIST_FULL_NUMBERS[index], colors.accent)
+            views.setTextColor(LIST_FULL_TITLES[index], colors.text)
+            views.setTextColor(LIST_FULL_SUBS[index], colors.muted)
+            views.setTextViewTextSize(LIST_FULL_NUMBERS[index], TypedValue.COMPLEX_UNIT_SP, layout.number)
+            views.setTextViewTextSize(LIST_FULL_TITLES[index], TypedValue.COMPLEX_UNIT_SP, layout.title)
+            views.setTextViewTextSize(LIST_FULL_SUBS[index], TypedValue.COMPLEX_UNIT_SP, layout.sub)
+            views.setInt(
+                LIST_FULL_NUMBERS[index],
+                "setMinimumWidth",
+                (layout.number * 2.3f * density).toInt()
+            )
         }
         return views
     }
@@ -311,15 +380,15 @@ internal object WidgetRenderer {
         bucket: SizeBucket,
         colors: WidgetColors
     ): RemoteViews {
-        val layout = when (bucket) {
+        val layoutId = when (bucket) {
             SizeBucket.TINY -> R.layout.widget_tiny
             SizeBucket.SHORT -> R.layout.widget_short
             SizeBucket.FULL -> R.layout.widget_full
         }
-        val views = RemoteViews(context.packageName, layout)
+        val views = RemoteViews(context.packageName, layoutId)
         // Пустой виджет настраивается по нажатию — это единственный способ
         // выбрать дату, если виджет поставили без экрана настройки.
-        views.setup(context, widgetId, colors, clickToConfig = true, layout)
+        views.setup(context, widgetId, colors, clickToConfig = true, padsFor(bucket))
         views.setViewVisibility(R.id.w_content, View.GONE)
         views.setViewVisibility(R.id.w_empty, View.VISIBLE)
         views.setTextViewText(R.id.w_empty, context.getString(R.string.widget_empty))
@@ -336,8 +405,7 @@ internal object WidgetRenderer {
         widgetId: Int,
         colors: WidgetColors,
         clickToConfig: Boolean,
-        layout: Int,
-        tight: Boolean = false
+        pads: WidgetPads
     ) {
         setInt(R.id.w_root, "setBackgroundResource", widgetBackground(colors.palette, colors.dark))
         // View.setBackgroundDrawable() подменяет padding вьюхи отступами фона,
@@ -345,35 +413,65 @@ internal object WidgetRenderer {
         // соседи из XML молча терялись, и текст прилипал к краю карточки.
         // Возвращаем отступы после фона — действие применяется последним.
         val density = context.resources.displayMetrics.density
-        val padding = paddingFor(layout, tight)
         setViewPadding(
             R.id.w_root,
-            (padding[0] * density).toInt(),
-            (padding[1] * density).toInt(),
-            (padding[2] * density).toInt(),
-            (padding[3] * density).toInt()
+            (pads.left * density).toInt(),
+            (pads.top * density).toInt(),
+            (pads.right * density).toInt(),
+            (pads.bottom * density).toInt()
         )
         setOnClickPendingIntent(R.id.w_root, clickIntent(context, widgetId, clickToConfig))
     }
 
-    /** Отступы в dp: left, top, right, bottom — те же числа, что в макетах. */
-    private fun paddingFor(layout: Int, tight: Boolean): IntArray = when (layout) {
-        // В 1×1 каждая строка на счету: вертикальные отступы уменьшены, чтобы
-        // «всего», число и «дней» поместились без обрезки снизу.
-        R.layout.widget_tiny -> intArrayOf(10, 6, 10, 6)
-        // Двухстрочное название в полосе 2×1 не умещалось: отступы ужимаются,
-        // чтобы надпись осталась над цифрами, а не выпирала за карточку.
-        R.layout.widget_short -> if (tight) intArrayOf(14, 4, 14, 4) else intArrayOf(14, 6, 14, 6)
-        R.layout.widget_list_short -> intArrayOf(14, 8, 14, 8)
-        R.layout.widget_list_full -> intArrayOf(16, 12, 16, 12)
-        else -> intArrayOf(12, 8, 12, 8)
+    /** Черта между итогом и разбивкой: высота считается от кеглей строки. */
+    private fun RemoteViews.dividers(context: Context, layout: WidgetLayout, colors: WidgetColors) {
+        setViewVisibility(R.id.w_div, if (layout.showDivider) View.VISIBLE else View.GONE)
+        if (!layout.showDivider) return
+        setInt(R.id.w_div, "setBackgroundColor", colors.line)
+        setInt(
+            R.id.w_div,
+            "setMinimumHeight",
+            (layout.divider * context.resources.displayMetrics.density).toInt()
+        )
     }
 
+    /**
+     * Круглая дата и заметка внизу крупной ячейки.
+     */
+    private fun RemoteViews.setBottom(
+        milestone: String?,
+        notes: String?,
+        colors: WidgetColors,
+        layout: WidgetLayout,
+        milestoneId: Int,
+        notesId: Int
+    ) {
+        setViewVisibility(milestoneId, if (milestone != null) View.VISIBLE else View.GONE)
+        if (milestone != null) {
+            setTextViewText(milestoneId, milestone)
+            setTextColor(milestoneId, colors.muted)
+            setTextViewTextSize(milestoneId, TypedValue.COMPLEX_UNIT_SP, layout.hint)
+        }
+        setViewVisibility(notesId, if (notes != null) View.VISIBLE else View.GONE)
+        if (notes != null) {
+            setTextViewText(notesId, notes)
+            setTextColor(notesId, colors.text)
+            setTextViewTextSize(notesId, TypedValue.COMPLEX_UNIT_SP, layout.notes)
+        }
+    }
+
+    /**
+     * Колонки разбивки. Числа сидят по нижнему краю своей строки, а не по
+     * верхнему: кегль у итога крупнее, и без выравнивания подписи «года /
+     * мес. / дней» разъезжались по высоте.
+     */
     private fun RemoteViews.fillCells(
         cells: List<WidgetCell>,
         colors: WidgetColors,
-        fonts: WidgetFonts
+        layout: WidgetLayout,
+        context: Context
     ) {
+        val box = (layout.hero * context.resources.displayMetrics.scaledDensity * 1.18f).toInt()
         for (index in CELL_NUMBERS.indices) {
             val cell = cells.getOrNull(index)
             val visibility = if (cell != null) View.VISIBLE else View.GONE
@@ -387,8 +485,9 @@ internal object WidgetRenderer {
             setTextViewText(CELL_LABELS[index], cell.label)
             setTextColor(CELL_NUMBERS[index], colors.text)
             setTextColor(CELL_LABELS[index], colors.muted)
-            setTextViewTextSize(CELL_NUMBERS[index], TypedValue.COMPLEX_UNIT_SP, fonts.number)
-            setTextViewTextSize(CELL_LABELS[index], TypedValue.COMPLEX_UNIT_SP, fonts.label)
+            setTextViewTextSize(CELL_NUMBERS[index], TypedValue.COMPLEX_UNIT_SP, layout.number)
+            setTextViewTextSize(CELL_LABELS[index], TypedValue.COMPLEX_UNIT_SP, layout.label)
+            setInt(CELL_NUMBERS[index], "setMinimumHeight", box)
         }
     }
 

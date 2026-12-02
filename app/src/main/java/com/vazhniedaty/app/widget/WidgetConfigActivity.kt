@@ -331,13 +331,27 @@ private fun WidgetConfigScreen(
                     )
                     val content = WidgetContentFactory.build(previewConfig, dates, size.widthDp, size.heightDp)
                     val previewColors = WidgetColors.resolve(theme, appDarkTheme, palette)
-                    val previewFonts = fontsFor(
+                    val single = content as? WidgetContent.Single
+                    val previewLayout = layoutFor(
                         bucket = content.bucket,
                         widthDp = size.widthDp,
                         heightDp = size.heightDp,
-                        cellsCount = content.cellsCount(),
+                        titleChars = content.titleChars(),
                         maxDigits = content.maxNumeralLength(),
-                        titleChars = content.tinyTitleChars()
+                        cellsCount = content.cellsCount(),
+                        hasCaption = single?.caption != null,
+                        hasSubtitle = single?.subtitle != null,
+                        hasMilestone = single?.milestone != null,
+                        hasNotes = single?.notes != null,
+                        captionChars = content.captionChars(),
+                        heroDigits = content.heroDigits(),
+                        maxLabelChars = content.maxLabelChars()
+                    )
+                    val previewListLayout = listLayoutFor(
+                        bucket = content.bucket,
+                        widthDp = size.widthDp,
+                        heightDp = size.heightDp,
+                        rows = (content as? WidgetContent.Multiple)?.rows?.size ?: 0
                     )
 
                     Box(
@@ -352,7 +366,8 @@ private fun WidgetConfigScreen(
                         WidgetPreviewCard(
                             content = content,
                             colors = previewColors,
-                            fonts = previewFonts,
+                            layout = previewLayout,
+                            listLayout = previewListLayout,
                             widthDp = size.widthDp,
                             heightDp = size.heightDp
                         )
@@ -568,66 +583,79 @@ private fun DateChoiceRow(
 private fun WidgetPreviewCard(
     content: WidgetContent,
     colors: WidgetColors,
-    fonts: WidgetFonts,
+    layout: WidgetLayout,
+    listLayout: WidgetListLayout,
     widthDp: Int,
     heightDp: Int
 ) {
     val text = Color(colors.text)
     val muted = Color(colors.muted)
     val accent = Color(colors.accent)
-    // В 1×1 вертикальные отступы те же, что у настоящего виджета (6dp):
-    // иначе превью обещает больше места, чем лаунчер даёт на экране.
-    val vPad = if (content is WidgetContent.Single && content.bucket == SizeBucket.TINY) 6.dp else 8.dp
+    val isList = content is WidgetContent.Multiple
+    val pads = padsFor(content.bucket, list = isList)
+    // Разбивка прячется в очень узкой ячейке — так же, как в настоящем виджете.
+    val visibleCells = (content as? WidgetContent.Single)
+        ?.cells
+        ?.takeIf { layout.showCells }
+        .orEmpty()
 
     Box(
         Modifier
             .size(widthDp.dp, heightDp.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Color(colors.surface))
-            .padding(horizontal = 10.dp, vertical = vPad),
-        contentAlignment = when (content) {
-            is WidgetContent.Single -> if (content.bucket == SizeBucket.TINY) Alignment.Center else Alignment.CenterStart
-            is WidgetContent.Multiple -> Alignment.CenterStart
-            is WidgetContent.Empty -> Alignment.Center
+            .padding(
+                start = pads.left.dp,
+                top = pads.top.dp,
+                end = pads.right.dp,
+                bottom = pads.bottom.dp
+            ),
+        contentAlignment = when {
+            content is WidgetContent.Empty -> Alignment.Center
+            content is WidgetContent.Single && content.bucket == SizeBucket.TINY -> Alignment.Center
+            else -> Alignment.CenterStart
         }
     ) {
         when (content) {
             is WidgetContent.Empty -> Text(
                 "Дата не выбрана",
                 color = muted,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 textAlign = TextAlign.Center
             )
 
-            is WidgetContent.Multiple -> Column {
-                Text("Важные даты", color = muted, fontSize = 8.sp, maxLines = 1)
-                content.rows.forEach { row ->
-                    Row(
-                        Modifier.padding(top = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            row.number,
-                            color = accent,
-                            fontSize = fonts.number.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.width(24.dp),
-                            textAlign = TextAlign.End,
-                            maxLines = 1
-                        )
-                        Column(Modifier.weight(1f).padding(start = 5.dp)) {
+            is WidgetContent.Multiple -> if (content.bucket == SizeBucket.FULL) {
+                // Крупная ячейка: шапка и записи в две строки.
+                Column {
+                    Text("Важные даты", color = muted, fontSize = listLayout.header.sp, maxLines = 1)
+                    content.rows.take(listLayout.count).forEachIndexed { index, row ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (index == 0) listLayout.gap.dp else listLayout.gap.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                row.title,
-                                color = text,
-                                fontSize = fonts.title.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                row.number,
+                                color = accent,
+                                fontSize = listLayout.number.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width((listLayout.number * 2.3f).dp),
+                                textAlign = TextAlign.End,
+                                maxLines = 1
                             )
-                            if (content.bucket == SizeBucket.FULL) {
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text(
+                                    row.title,
+                                    color = text,
+                                    fontSize = listLayout.title.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     row.sub,
                                     color = muted,
-                                    fontSize = fonts.hint.sp,
+                                    fontSize = listLayout.sub.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -635,113 +663,232 @@ private fun WidgetPreviewCard(
                         }
                     }
                 }
+            } else {
+                // Полоса в один ряд: только число и название.
+                Column {
+                    content.rows.take(listLayout.count).forEachIndexed { index, row ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (index == 0) 0.dp else listLayout.gap.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Text(
+                                row.number,
+                                color = accent,
+                                fontSize = listLayout.number.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width((listLayout.number * 1.4f).dp),
+                                textAlign = TextAlign.End,
+                                maxLines = 1
+                            )
+                            Text(
+                                row.title,
+                                color = text,
+                                fontSize = listLayout.title.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(start = 7.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            is WidgetContent.Single -> when (content.bucket) {
-                SizeBucket.TINY -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            is WidgetContent.Single -> when {
+                content.bucket == SizeBucket.TINY -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         content.tinyTitle,
                         color = muted,
-                        fontSize = fonts.title.sp,
-                        // Длинное название переносится на вторую строку — так же,
-                        // как в настоящем виджете (maxLines=2 в widget_tiny.xml).
-                        maxLines = fonts.titleLines,
+                        fontSize = layout.title.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         content.big,
                         color = text,
-                        fontSize = fonts.big.sp,
+                        fontSize = layout.hero.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
+                    if (layout.showLabel) {
+                        Text(
+                            content.heroLabel,
+                            color = muted,
+                            fontSize = layout.heroLabel.sp,
+                            maxLines = 1
+                        )
+                    }
                     content.caption?.let {
                         Text(
                             it,
                             color = muted,
-                            fontSize = fonts.hint.sp,
+                            fontSize = layout.caption.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                SizeBucket.SHORT -> Column {
+                content.bucket == SizeBucket.SHORT -> Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             content.title,
                             color = text,
-                            fontSize = fonts.title.sp,
+                            fontSize = layout.title.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                            // Длинное название занимает две строки — как в макете
-                            // widget_short.xml, иначе превью врёт про обрезку.
-                            maxLines = fonts.titleLines,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            content.total,
-                            color = accent,
-                            fontSize = fonts.total.sp,
                             maxLines = 1,
-                            modifier = Modifier.padding(start = 6.dp)
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    PreviewCells(content.cells, fonts, text, muted)
-                }
-
-                SizeBucket.FULL -> Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            content.title,
-                            color = text,
-                            fontSize = fonts.title.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        content.caption?.let {
+                        if (layout.capInline && content.caption != null) {
                             Text(
-                                it,
+                                content.caption,
                                 color = muted,
-                                fontSize = fonts.hint.sp,
+                                fontSize = layout.caption.sp,
                                 maxLines = 1,
-                                modifier = Modifier.padding(start = 6.dp)
+                                modifier = Modifier.padding(start = 10.dp)
                             )
                         }
                     }
-                    content.subtitle?.let {
-                        Text(
-                            it,
-                            color = muted,
-                            fontSize = fonts.hint.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Spacer(Modifier.height(3.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        HeroColumn(content.big, content.heroLabel, layout, accent, muted)
+                        if (layout.showDivider) PreviewDivider(layout, colors)
+                        visibleCells.forEach { cell ->
+                            PreviewCell(cell, layout, text, muted, Modifier.weight(1f))
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    PreviewCells(content.cells, fonts, text, muted)
-                    Spacer(Modifier.height(6.dp))
-                    Text(content.total, color = accent, fontSize = fonts.total.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+
+                layout.wide -> Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            content.title,
+                            color = text,
+                            fontSize = layout.title.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        (content.caption ?: content.subtitle)?.let {
+                            Text(
+                                it,
+                                color = muted,
+                                fontSize = layout.caption.sp,
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = 10.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(layout.gap.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        HeroColumn(content.big, content.heroLabel, layout, accent, muted)
+                        if (visibleCells.isNotEmpty()) PreviewDivider(layout, colors)
+                        visibleCells.forEach { cell ->
+                            PreviewCell(cell, layout, text, muted, Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
                     content.milestone?.let {
                         Text(
                             it,
                             color = muted,
-                            fontSize = fonts.hint.sp,
+                            fontSize = layout.hint.sp,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = layout.gap.dp)
                         )
                     }
                     content.notes?.let {
                         Text(
                             it,
                             color = text,
-                            fontSize = fonts.notes.sp,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
+                            fontSize = layout.notes.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+
+                else -> Column {
+                    Text(
+                        content.title,
+                        color = text,
+                        fontSize = layout.title.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    content.caption?.let {
+                        Text(
+                            it,
+                            color = muted,
+                            fontSize = layout.caption.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    content.subtitle?.let {
+                        Text(
+                            it,
+                            color = muted,
+                            fontSize = layout.hint.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(layout.gap.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            content.big,
+                            color = accent,
+                            fontSize = layout.hero.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            content.heroLabel,
+                            color = muted,
+                            fontSize = layout.heroLabel.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
+                    }
+                    if (visibleCells.isNotEmpty()) {
+                        Spacer(Modifier.height(layout.gap.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                            visibleCells.forEach { cell ->
+                                PreviewCell(cell, layout, text, muted, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    content.milestone?.let {
+                        Text(
+                            it,
+                            color = muted,
+                            fontSize = layout.hint.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = layout.gap.dp)
+                        )
+                    }
+                    content.notes?.let {
+                        Text(
+                            it,
+                            color = text,
+                            fontSize = layout.notes.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
@@ -750,31 +897,60 @@ private fun WidgetPreviewCard(
     }
 }
 
+/** Крупное число с подписью: слева в полосе, сверху в крупной ячейке. */
 @Composable
-private fun PreviewCells(
-    cells: List<WidgetCell>,
-    fonts: WidgetFonts,
-    text: Color,
+private fun HeroColumn(
+    number: String,
+    label: String,
+    layout: WidgetLayout,
+    accent: Color,
     muted: Color
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        cells.forEach { cell ->
-            Column(Modifier.weight(1f)) {
-                Text(
-                    cell.number,
-                    color = text,
-                    fontSize = fonts.number.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    cell.label,
-                    color = muted,
-                    fontSize = fonts.label.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+    Column {
+        Text(
+            number,
+            color = accent,
+            fontSize = layout.hero.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(label, color = muted, fontSize = layout.heroLabel.sp, maxLines = 1)
     }
+}
+
+@Composable
+private fun PreviewCell(
+    cell: WidgetCell,
+    layout: WidgetLayout,
+    text: Color,
+    muted: Color,
+    modifier: Modifier
+) {
+    Column(modifier) {
+        Text(
+            cell.number,
+            color = text,
+            fontSize = layout.number.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            cell.label,
+            color = muted,
+            fontSize = layout.label.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PreviewDivider(layout: WidgetLayout, colors: WidgetColors) {
+    Box(
+        Modifier
+            .padding(horizontal = 7.dp)
+            .width(1.dp)
+            .height(layout.divider.dp)
+            .background(Color(colors.line))
+    )
 }

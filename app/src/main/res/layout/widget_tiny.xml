@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ячейка 1x1: название, крупное число дней и подпись. -->
+<!-- Ячейка 1×1: название в две строки, крупное число, «дней» и (если влезает) дата. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_light"
     android:paddingLeft="10dp"
-    android:paddingTop="8dp"
+    android:paddingTop="6dp"
     android:paddingRight="10dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="6dp">
 
     <LinearLayout
         android:id="@+id/w_content"
@@ -26,7 +26,8 @@
             android:maxLines="2"
             android:text="@string/widget_placeholder_title"
             android:textColor="#FF707984"
-            android:textSize="10sp" />
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/w_big"
@@ -47,18 +48,18 @@
             android:maxLines="1"
             android:text="@string/widget_placeholder_label"
             android:textColor="#FF707984"
-            android:textSize="10sp" />
+            android:textSize="8.5sp" />
 
         <TextView
             android:id="@+id/w_caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
             android:textColor="#FF707984"
-            android:textSize="9sp"
+            android:textSize="8.5sp"
             android:visibility="gone" />
     </LinearLayout>
 

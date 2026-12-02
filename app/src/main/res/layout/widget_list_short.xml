@@ -17,21 +17,11 @@
         android:layout_gravity="center_vertical"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/w_list_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_list_header"
-            android:textColor="#FF707984"
-            android:textSize="9sp" />
-
         <LinearLayout
             android:id="@+id/w_row1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="0dp"
             android:orientation="horizontal">
 
             <TextView

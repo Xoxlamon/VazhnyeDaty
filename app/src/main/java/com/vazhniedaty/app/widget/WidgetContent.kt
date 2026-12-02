@@ -27,11 +27,34 @@ internal fun WidgetContent.maxNumeralLength(): Int = when (this) {
     is WidgetContent.Empty -> 1
 }
 
-/** Длина верхней строки тесной ячейки: по ней подбирается кегль названия. */
-internal fun WidgetContent.tinyTitleChars(): Int = when (this) {
-    is WidgetContent.Single -> tinyTitle.length
-    else -> 10
+/** Длина названия: по ней подбирается кегль заголовка. */
+internal fun WidgetContent.titleChars(): Int = when (this) {
+    is WidgetContent.Single -> title.length
+    is WidgetContent.Multiple -> 10
+    is WidgetContent.Empty -> 10
 }
+
+/** Длина подписи с датой — она стоит справа от названия и отнимает ширину. */
+internal fun WidgetContent.captionChars(): Int = when (this) {
+    is WidgetContent.Single -> caption?.length ?: 0
+    else -> 0
+}
+
+/** Сколько знаков в крупном числе: по нему считается ширина колонки итога. */
+internal fun WidgetContent.heroDigits(): Int = when (this) {
+    is WidgetContent.Single -> big.length.coerceAtLeast(1)
+    else -> 1
+}
+
+/** Самая длинная подпись разбивки: «дней», «мес.», «года». */
+internal fun WidgetContent.maxLabelChars(): Int = when (this) {
+    is WidgetContent.Single -> cells.maxOfOrNull { it.label.length } ?: 4
+    is WidgetContent.Multiple -> rows.maxOfOrNull { it.title.length } ?: 4
+    is WidgetContent.Empty -> 4
+}
+
+/** Есть ли разбивка (годы, месяцы, дни). */
+internal fun WidgetContent.hasCells(): Boolean = this is WidgetContent.Single && cells.isNotEmpty()
 
 /**
  * Готовый «сценарий» отрисовки виджета: что именно выводить. Строится один
@@ -45,20 +68,19 @@ internal sealed interface WidgetContent {
         override val bucket: SizeBucket,
         val title: String,
         /**
-         * Верхняя строка тесной ячейки (1×1 и 2×1) — название даты: «Не курю».
-         * Раньше здесь стояло «всего дней», но в маленькой ячейке полезнее
-         * видеть, о какой дате речь, чем единицу измерения.
+         * Верхняя строка тесной ячейки (1×1) — название даты: «Не курю».
+         * Пояснение «всего дней» в маленькой ячейке мешало понять, о чём речь.
          */
         val tinyTitle: String,
-        /** Крупное число для ячейки 1×1 — всего дней. */
+        /** Крупное число — всего дней (или сколько осталось у будущей даты). */
         val big: String,
-        val bigLabel: String,
+        /** Подпись под крупным числом: «дней» или «дней осталось». */
+        val heroLabel: String,
         /** «с 8 мар 2007» — мелкая подпись. */
         val caption: String?,
         /** «Начало: 8 мар 2007, 14:30» — только для крупных размеров. */
         val subtitle: String?,
         val cells: List<WidgetCell>,
-        val total: String,
         val milestone: String?,
         val notes: String?
     ) : WidgetContent
@@ -82,22 +104,9 @@ internal object WidgetContentFactory {
 
         // В ячейке 1×1 список не читается — показываем первую дату крупно.
         if (config.mode == WidgetMode.LIST && bucket != SizeBucket.TINY) {
-            // Количество строк зависит от фактической высоты. Иначе пять строк
-            // пытались уместиться даже в низкий 2×2 и обрезались снизу.
-            val limit = when (bucket) {
-                SizeBucket.TINY -> 1
-                SizeBucket.SHORT -> when {
-                    heightDp < 65 -> 1
-                    heightDp < 82 -> 2
-                    else -> 3
-                }
-                SizeBucket.FULL -> when {
-                    heightDp < 135 -> 2
-                    heightDp < 180 -> 3
-                    else -> 5
-                }
-            }
-            return WidgetContent.Multiple(bucket, selected.take(limit).map(::row))
+            // Сколько записей влезет — решает раскладка по фактической высоте
+            // (listLayoutFor), здесь отдаём все выбранные, но не больше пяти.
+            return WidgetContent.Multiple(bucket, selected.take(5).map(::row))
         }
         return single(selected.first(), bucket, config, widthDp, heightDp)
     }
@@ -112,13 +121,14 @@ internal object WidgetContentFactory {
         val totalDays = totalDaysFor(item.startedAt)
         val future = totalDays < 0
         val absDays = kotlin.math.abs(totalDays)
-        val dayLabel = plural(absDays, "день", "дня", "дней")
 
         // Что помещается — решается здесь, чтобы превью в настройках и сам
         // виджет принимали одинаковые решения по одним и тем же размерам.
         val captionRoom = when (bucket) {
             SizeBucket.TINY -> heightDp >= 96
-            SizeBucket.SHORT -> false
+            // В полосе дата помещается справа от названия только начиная с 3×1;
+            // у будущей даты она нужна и в 2×1 — иначе справа пустое поле.
+            SizeBucket.SHORT -> widthDp >= 300 || future
             SizeBucket.FULL -> widthDp >= 150
         }
         val caption = when {
@@ -128,25 +138,18 @@ internal object WidgetContentFactory {
         }
         val subtitle = when {
             // Если короткая подпись с датой уже есть, полная дата со временем —
-            // дубль. Второй строкой она съедала высоту, и «всего N дней»
-            // обрезалось снизу (ловилось на 4×2 с длинным названием).
+            // дубль. Второй строкой она съедала высоту, и подписи обрезались.
             !config.showStart || heightDp < 150 || caption != null -> null
             future -> "Начнётся ${item.startedAt.format(DATE_TIME_PATTERN)}"
             else -> "Начало: ${item.startedAt.format(DATE_TIME_PATTERN)}"
         }
 
-        val cells: List<WidgetCell>
-        val totalText: String
-        if (future) {
-            // Для будущей даты разбивки нет — крупное «через N дней» и подпись.
-            cells = emptyList()
-            totalText = "осталось $absDays $dayLabel"
-        } else {
-            cells = cellsFor(elapsedFor(item.startedAt), cellsLimit(widthDp, bucket))
-            totalText = "всего $totalDays $dayLabel"
-        }
-
-        val milestone = if (config.showMilestone && heightDp >= 170) milestoneText(item, totalDays) else null
+        // Для будущей даты разбивки нет — только крупное число и подпись.
+        val cells = if (future) emptyList() else cellsFor(elapsedFor(item.startedAt))
+        // Круглая дата: в высокой ячейке она идёт под разбивкой, а в широкой
+        // полосе помещается сбоку — поэтому высоты хватает меньшей.
+        val milestoneRoom = heightDp >= 170 || (widthDp >= 300 && heightDp >= 140)
+        val milestone = if (config.showMilestone && milestoneRoom) milestoneText(item, totalDays) else null
         val notes = if (config.showNotes && heightDp >= 200) {
             item.notes.trim().ifBlank { null }
         } else {
@@ -160,12 +163,11 @@ internal object WidgetContentFactory {
             tinyTitle = item.title.trim().ifEmpty {
                 if (future) "осталось дней" else "всего дней"
             },
-            big = if (future) absDays.toString() else totalDays.toString(),
-            bigLabel = dayLabel,
+            big = absDays.toString(),
+            heroLabel = if (future) "дней осталось" else "дней",
             caption = caption,
             subtitle = subtitle,
             cells = cells,
-            total = totalText,
             milestone = milestone,
             notes = notes
         )
@@ -186,28 +188,19 @@ internal object WidgetContentFactory {
         )
     }
 
-    private fun cellsLimit(widthDp: Int, bucket: SizeBucket): Int = when {
-        bucket == SizeBucket.TINY -> 0
-        widthDp < 110 -> 3
-        widthDp < 200 -> 4
-        else -> 5
-    }
-
-    private fun cellsFor(elapsed: Elapsed, limit: Int): List<WidgetCell> {
-        if (limit <= 0) return emptyList()
+    /**
+     * Разбивка — только годы, месяцы и дни: часы и минуты в тесной ячейке
+     * не помещались и читались как шум.
+     */
+    private fun cellsFor(elapsed: Elapsed): List<WidgetCell> {
         val cells = mutableListOf<WidgetCell>()
         if (elapsed.years > 0) {
             cells += WidgetCell(elapsed.years.toString(), plural(elapsed.years, "год", "года", "лет"))
         }
-        if (cells.size < limit && (elapsed.months > 0 || elapsed.years > 0)) {
+        if (elapsed.months > 0 || elapsed.years > 0) {
             cells += WidgetCell(elapsed.months.toString(), "мес.")
         }
-        if (cells.size < limit) {
-            cells += WidgetCell(elapsed.days.toString(), plural(elapsed.days, "день", "дня", "дней"))
-        }
-        if (cells.size < limit) {
-            cells += WidgetCell(elapsed.hours.toString(), plural(elapsed.hours, "час", "часа", "часов"))
-        }
-        return cells.take(limit)
+        cells += WidgetCell(elapsed.days.toString(), plural(elapsed.days, "день", "дня", "дней"))
+        return cells
     }
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Подробный виджет: название, дата начала, разбивка, всего дней и круглая дата. -->
+<!-- Крупная узкая ячейка (2×2, 2×3): название, дата, итог с подписью,
+     разбивка, круглая дата и заметка. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
@@ -17,49 +18,72 @@
         android:layout_gravity="center_vertical"
         android:orientation="vertical">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/w_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/w_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/widget_placeholder_title"
-                android:textColor="#FF20242A"
-                android:textSize="14.5sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_placeholder_title"
+            android:textColor="#FF20242A"
+            android:textSize="14.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/w_caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="#FF707984"
-            android:textSize="9.5sp" />
+            android:textSize="9.5sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/w_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="#FF707984"
-            android:textSize="9.5sp" />
+            android:textSize="9.5sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/w_hero"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/w_hero_num"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="bottom"
+                android:maxLines="1"
+                android:textColor="#FF4F6A62"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/w_hero_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:gravity="bottom"
+                android:maxLines="1"
+                android:textColor="#FF707984"
+                android:textSize="11.5sp" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/w_cells"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -74,6 +98,7 @@
                     android:id="@+id/w_n1"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="bottom"
                     android:maxLines="1"
                     android:textColor="#FF20242A"
                     android:textSize="20sp"
@@ -100,6 +125,7 @@
                     android:id="@+id/w_n2"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="bottom"
                     android:maxLines="1"
                     android:textColor="#FF20242A"
                     android:textSize="20sp"
@@ -126,6 +152,7 @@
                     android:id="@+id/w_n3"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="bottom"
                     android:maxLines="1"
                     android:textColor="#FF20242A"
                     android:textSize="20sp"
@@ -140,81 +167,18 @@
                     android:textColor="#FF707984"
                     android:textSize="9sp" />
             </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/w_cell4"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/w_n4"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="#FF20242A"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/w_l4"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#FF707984"
-                    android:textSize="9sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/w_cell5"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/w_n5"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="#FF20242A"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/w_l5"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#FF707984"
-                    android:textSize="9sp" />
-            </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/w_total"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_placeholder_total"
-            android:textColor="#FF4F6A62"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/w_milestone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:ellipsize="end"
             android:maxLines="2"
             android:textColor="#FF707984"
-            android:textSize="9.5sp" />
+            android:textSize="9.5sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/w_notes"
@@ -222,7 +186,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:ellipsize="end"
-            android:maxLines="3"
+            android:maxLines="2"
             android:textColor="#FF20242A"
             android:textSize="10.5sp"
             android:visibility="gone" />
