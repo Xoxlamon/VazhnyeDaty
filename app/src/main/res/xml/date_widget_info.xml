@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Описание виджета «Важные даты».
+  Базовый вариант — для Android 8 и 9 (minSdk 26).
+  Варианты с android:widgetFeatures / targetCellWidth лежат в xml-v28 и xml-v31.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.vazhniedaty.app.widget.WidgetConfigActivity"
+    android:initialLayout="@layout/widget_full"
+    android:minHeight="110dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minWidth="110dp"
+    android:previewImage="@mipmap/ic_launcher"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

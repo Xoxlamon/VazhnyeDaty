@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Важные даты</string>
+
+    <string name="widget_label">Важные даты</string>
+    <string name="widget_description">Дата важного события крупным счётом: дни, месяцы, годы — прямо на главном экране.</string>
+    <string name="widget_list_header">Важные даты</string>
+    <string name="widget_empty">Дата не выбрана.\nНажмите, чтобы выбрать.</string>
+
+    <!-- Подстановочный текст для предпросмотра макета в Android Studio.
+         На телефоне все значения задаются кодом при обновлении виджета. -->
+    <string name="widget_placeholder_title">Киа Спортэйж</string>
+    <string name="widget_placeholder_number">7198</string>
+    <string name="widget_placeholder_label">дней</string>
+    <string name="widget_placeholder_total">всего 7198 дней</string>
+</resources>

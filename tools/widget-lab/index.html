@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Виджеты «Важные даты» — стенд</title>
+<style>
+  :root{
+    --page:#101218; --panel:#191c24; --panel2:#20242e; --ink:#e8ecf3; --dim:#98a1b0;
+    --line:#2a2f3b; --accent:#5aa2ff; --warn:#f0b34a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--page);color:var(--ink);
+    font:14px/1.45 "Inter","Segoe UI",Roboto,system-ui,sans-serif}
+  header.bar{position:sticky;top:0;z-index:9;background:rgba(16,18,24,.95);
+    border-bottom:1px solid var(--line);padding:10px 18px;display:flex;gap:20px;
+    flex-wrap:wrap;align-items:center;backdrop-filter:blur(6px)}
+  header.bar h1{font-size:14px;margin:0;font-weight:600;letter-spacing:.2px}
+  header.bar .ctrls{display:flex;flex-wrap:wrap;gap:20px;align-items:center;min-width:0}
+  header.bar .grp{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim)}
+  header.bar .grp b{font-weight:500;color:var(--ink)}
+  header.bar select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;padding:5px 8px;font:inherit;font-size:12px}
+  header.bar input[type=range]{width:110px}
+  main{padding:18px 18px 80px;max-width:1720px;margin:0 auto}
+  section{margin-bottom:38px}
+  section > h2{font-size:15px;margin:0 0 4px;font-weight:600}
+  section > p.note{margin:0 0 16px;color:var(--dim);font-size:12.5px;max-width:1100px}
+  .grid{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+  figure.wfig{margin:0;display:flex;flex-direction:column;gap:6px}
+  figure.wfig figcaption{font-size:11px;color:var(--dim);letter-spacing:.3px;text-transform:uppercase}
+  .wall{padding:10px;border-radius:26px;background:
+      radial-gradient(120% 140% at 15% 0%, #3a3566 0%, #221f3d 42%, #14131f 100%)}
+  .wbox{position:relative}
+  .wcard{position:absolute;overflow:hidden;display:block}
+  .wcontent{position:absolute;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  .wcontent.top{justify-content:flex-start}
+  /* В новом дизайне блоки не сжимаются флексом: если не влезло — подрезаем
+     край, но не плющим строку (на телефоне LinearLayout тоже не сжимает). */
+  .wcontent.noflex > *{flex:0 0 auto}
+  /* Высокая широкая ячейка (4×4): блоки расходятся по высоте, а не висят
+     посередине пустого прямоугольника. */
+  .wcontent.between{justify-content:space-between}
+  .cellcol{display:flex;flex-direction:column;min-width:0}
+  .metrics{font-size:10.5px;color:var(--warn);font-family:ui-monospace,Consolas,monospace}
+  .legend{border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    background:var(--panel);color:var(--dim);font-size:12.5px;max-width:1100px}
+  .legend b{color:var(--ink)}
+  .legend code{background:var(--panel2);border-radius:4px;padding:1px 5px;color:#a9c4f0}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap}
+  .sw{width:120px;font-size:11px;color:var(--dim)}
+  .sw i{display:block;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.08)}
+  /* Телефон: стенд открывается и в мобильном просмотре. Панель складывается в
+     две строки, а слишком широкая карточка (4×1, 4×4) не растягивает страницу
+     вбок — прокручивается внутри своей строки. */
+  @media (max-width: 760px){
+    html{ -webkit-text-size-adjust:100%; text-size-adjust:100% }
+    /* Панель — заголовок и одна прокручиваемая строка настроек вместо четырёх:
+       иначе на телефоне она съедает четверть экрана. */
+    header.bar{padding:8px 10px;gap:6px;flex-wrap:wrap}
+    header.bar h1{font-size:12.5px;flex:1 1 100%;white-space:nowrap}
+    header.bar .ctrls{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:14px;width:100%;
+      scrollbar-width:none;padding-bottom:1px}
+    header.bar .ctrls::-webkit-scrollbar{height:0}
+    header.bar .grp{font-size:11px;gap:4px;flex:0 0 auto;white-space:nowrap}
+    header.bar select{font-size:11.5px;padding:4px 6px}
+    header.bar input[type=range]{width:76px}
+    main{padding:12px 12px 56px}
+    section{margin-bottom:26px}
+    section > h2{font-size:14px}
+    section > p.note{font-size:11.5px;margin-bottom:12px}
+    .grid{gap:14px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+    .metrics{font-size:9.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    .legend{font-size:12px;padding:10px 12px}
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>Виджеты «Важные даты»</h1>
+  <div class="ctrls">
+  <label class="grp">Дизайн
+    <select id="design">
+      <option value="v1">Вариант 1 — итог слева</option>
+      <option value="v2">Вариант 2 — итог справа</option>
+      <option value="current">Как сейчас в приложении</option>
+    </select>
+  </label>
+  <label class="grp">Палитра
+    <select id="palette">
+      <option value="DEFAULT">Основная</option>
+      <option value="GREEN">Зелёная</option>
+      <option value="BLUE">Синяя</option>
+      <option value="VIOLET">Фиолетовая</option>
+      <option value="SUNSET">Тёплая</option>
+      <option value="ROSE">Розовая</option>
+      <option value="GRAPHITE">Графит</option>
+    </select>
+  </label>
+  <label class="grp">Тема
+    <select id="theme">
+      <option value="both">обе</option>
+      <option value="dark">тёмная</option>
+      <option value="light">светлая</option>
+    </select>
+  </label>
+  <label class="grp">Раздел
+    <select id="view">
+      <option value="all">все</option>
+      <option value="compare">сравнение</option>
+      <option value="home">главный экран</option>
+      <option value="hard">сложные случаи</option>
+      <option value="small">1×1 … 4×1</option>
+      <option value="big">2×2 … 4×4</option>
+      <option value="palette">цвета</option>
+      <option value="list">список дат</option>
+      <option value="empty">пустой</option>
+    </select>
+  </label>
+  <label class="grp">Масштаб (px на dp) <input id="density" type="range" min="1" max="3" step="0.25" value="2"><b id="densityVal">2</b></label>
+  <label class="grp"><input id="metrics" type="checkbox">метрики</label>
+  </div>
+</header>
+<main id="root"></main>
+
+<script>
+// ===========================================================================
+//  Стенд виджетов. Ниже — перенос логики приложения (WidgetStyle.kt,
+//  WidgetContent.kt, WidgetRenderer.kt) один в один, чтобы картинка в браузере
+//  совпадала с тем, что рисует RemoteViews на телефоне.
+// ===========================================================================
+
+let D = 2;                     // px на dp
+const px = dp => (dp * D).toFixed(2) + 'px';
+
+// --- палитры (WidgetPalette) ----------------------------------------------
+const PAL = {
+  DEFAULT:  {title:'Основная',    aL:'#4F6A62', aD:'#9BB8AE', sL:'#FBFAF6', sD:'#222829'},
+  GREEN:    {title:'Зелёная',     aL:'#2E7D5B', aD:'#7FD3A8', sL:'#E3F1E7', sD:'#1E3A2A'},
+  BLUE:     {title:'Синяя',       aL:'#2A5EA8', aD:'#8CB8F0', sL:'#E0ECFA', sD:'#1C3350'},
+  VIOLET:   {title:'Фиолетовая',  aL:'#6A4FB5', aD:'#B9A6F2', sL:'#EAE3F7', sD:'#2F2350'},
+  SUNSET:   {title:'Тёплая',      aL:'#C2571E', aD:'#F0A972', sL:'#FBE9DB', sD:'#432A16'},
+  ROSE:     {title:'Розовая',     aL:'#B03B5E', aD:'#F0A0B8', sL:'#F9E4EA', sD:'#3F1F2C'},
+  GRAPHITE: {title:'Графит',      aL:'#37414A', aD:'#C3CBD4', sL:'#E9ECEF', sD:'#23282E'}
+};
+const TEXT_LIGHT='#20242A', MUTED_LIGHT='#707984', LINE_LIGHT='#E5E8EB';
+const TEXT_DARK='#EEF1EF',  MUTED_DARK='#A7B1AF',  LINE_DARK='#343D3D';
+
+function colors(palKey, dark){
+  const p = PAL[palKey];
+  return {
+    dark,
+    surface: dark ? p.sD : p.sL,
+    accent:  dark ? p.aD : p.aL,
+    text:    dark ? TEXT_DARK  : TEXT_LIGHT,
+    muted:   dark ? MUTED_DARK : MUTED_LIGHT,
+    line:    dark ? LINE_DARK  : LINE_LIGHT
+  };
+}
+
+// --- размер и шрифты (WidgetStyle.kt) --------------------------------------
+function bucketFor(w, h){
+  if (w < 85 || h < 65) return 'TINY';
+  if (h < 130) return 'SHORT';
+  return 'FULL';
+}
+const TITLE_SP = 9.5, LINE = 1.38, TITLE_FLOOR = 7.5, TIGHT_PAD = 4;
+
+function fontsFor(bucket, wDp, hDp, cellsCount, maxDigits, titleChars){
+  const w = Math.min(Math.max(wDp, 35), 400);
+  const h = Math.min(Math.max(hDp, 30), 600);
+  const digits = Math.min(Math.max(maxDigits, 1), 7);
+  const cells = Math.max(cellsCount, 1);
+
+  if (bucket === 'TINY'){
+    // Запас по ширине: 26dp на отступы и 0.62 — ширина знака полужирного
+    // шрифта. С прежними 22 и 0.6 четырёхзначное число подрезалось справа.
+    const available = Math.max(w - 26, 16);
+    const fitWidth = available / (digits * 0.62);
+    const chars = Math.min(Math.max(titleChars, 3), 24);
+    const oneLineChars = Math.max((w - 14) / (TITLE_SP * 0.62), 4);
+    const titleLines = chars > oneLineChars ? 2 : 1;
+    const perLineChars = Math.max(Math.ceil(chars / titleLines), 3);
+    const prefixFit = Math.min(Math.max((w - 14) / (perLineChars * 0.62), 8.5), 11);
+    const fitHeight = Math.max((h - 26) / LINE, 11);
+    const base = Math.min(Math.max(w * 0.46, 17), 40);
+    const big = Math.max(Math.min(base, fitWidth, fitHeight), 10);
+    const title = titleLines === 1
+      ? Math.min(TITLE_SP, prefixFit)
+      : Math.min(Math.max((h - 12 - LINE * big) / (LINE * titleLines), 7.5), TITLE_SP);
+    return {title, number:12, label:8.5, big, total:9, hint:8.5, notes:8.5, titleLines};
+  }
+  if (bucket === 'SHORT'){
+    const scale = Math.min(Math.max(Math.min(w / 130, h / 62), 0.8), 1.45);
+    const cellWidth = Math.max(w - 30, 40) / cells;
+    const fitWidth = cellWidth / (digits * 0.62);
+    const label = 8.2 * scale;
+    const fitHeight = Math.max((h - 44) / 1.2, 9);
+    const number = Math.max(Math.min(15.5 * scale, fitWidth, fitHeight), 8.5);
+    const titleRoom = Math.max(w - 28, 40) * 0.55;
+    const oneLineChars = Math.max(titleRoom / (12.5 * scale * 0.52), 4);
+    const titleMax = 12.5 * scale;
+    return {
+      title: titleMax, titleMax, number, label,
+      big: 26, total: 10.5 * scale, hint: 9 * scale, notes: 9 * scale,
+      titleLines: 1, scale, oneLineChars
+    };
+  }
+  const scale = Math.min(Math.max(Math.min(w / 130, h / 147), 0.85), 1.7);
+  const cellWidth = Math.max(w - 34, 40) / cells;
+  const fitWidth = cellWidth / (digits * 0.62);
+  const fitHeight = Math.max((h - 96) / 1.2, 11);
+  return {
+    title: 14.5 * scale, number: Math.max(Math.min(20 * scale, fitWidth, fitHeight), 9),
+    label: 9 * scale, big: 30, total: 11.5 * scale, hint: 9.5 * scale, notes: 10.5 * scale,
+    titleLines: 1, scale
+  };
+}
+
+// --- содержимое (WidgetContent.kt) ----------------------------------------
+function plural(n, one, few, many){
+  const v = Math.abs(n), n100 = v % 100;
+  if (n100 >= 11 && n100 <= 13) return many;
+  const n10 = v % 10;
+  if (n10 === 1) return one;
+  if (n10 >= 2 && n10 <= 4) return few;
+  return many;
+}
+function cellsLimit(w, bucket){
+  if (bucket === 'TINY') return 0;
+  if (w < 110) return 3;
+  if (w < 200) return 4;
+  return 5;
+}
+
+// Примеры дат: числа взяты такими, как их считает приложение.
+const DATES = [
+  {key:'ivan', title:'Иван бокс', startShort:'8 мар 2007', startFull:'8 мар 2007, 14:30',
+   total:809, cells:[[2,'года'],[2,'мес.'],[18,'дней'],[1,'час']],
+   milestone:'Круглая дата: 1000 дней — 3 июн 2009', note:null},
+  {key:'smoke', title:'Не курю', startShort:'22 сен 2026', startFull:'22 сен 2026, 09:15',
+   total:71, cells:[[2,'мес.'],[11,'дней'],[4,'часа']],
+   milestone:'Круглая дата: 100 дней — 31 дек 2026 (через 29 дней)', note:null},
+  {key:'kia', title:'владею Киа Спортейдж', startShort:'25 фев 2022', startFull:'25 фев 2022, 18:40',
+   total:1738, cells:[[4,'года'],[9,'мес.'],[12,'дней'],[5,'часов']],
+   milestone:'Круглая дата: 2000 дней — 17 авг 2027', note:'первое ТО прошёл в срок'},
+  {key:'future', title:'Отпуск в Сочи', startShort:'13 янв 2027', startFull:'13 янв 2027, 07:00',
+   total:-42, cells:[], milestone:null, note:null},
+  {key:'long', title:'первый раз увидел Байкал', startShort:'1 июл 2023', startFull:'1 июл 2023, 06:10',
+   total:1250, cells:[[3,'года'],[5,'мес.'],[3,'дня'],[7,'часов']],
+   milestone:'Круглая дата: 1250 дней — 2 дек 2026', note:null}
+];
+
+function modelFor(sample, wDp, hDp, cfg){
+  const bucket = bucketFor(wDp, hDp);
+  const c = colors(cfg.palette, cfg.dark);
+  const future = sample.total < 0;
+  const absTotal = Math.abs(sample.total);
+  // Часы и минуты в новом дизайне не показываем: в тесной ячейке разбивка
+  // «4 года · 9 мес · 12 дней · 5 часов» не помещается, а часы читаются как шум.
+  // В режиме «как сейчас» оставляем как есть, чтобы сравнение было честным.
+  const pool = cfg.hideTime
+    ? sample.cells.filter(([, l]) => !/^(час|часа|часов|мин|минута|минуты|минут)$/.test(l))
+    : sample.cells;
+  const cells = future ? [] : pool.slice(0, cellsLimit(wDp, bucket))
+    .map(([n, l]) => ({n:String(n), l}));
+  // Где помещается подпись с датой: в 1×1 — только в высокой ячейке, в полосе —
+  // справа от названия (у будущей даты тоже: иначе справа пустое поле).
+  const captionRoom = bucket === 'TINY' ? hDp >= 96
+    : bucket === 'SHORT' ? (wDp >= 300 || future)
+    : wDp >= 150;
+  const caption = (cfg.showStart && captionRoom)
+    ? (future ? 'до ' + sample.startShort : 'с ' + sample.startShort) : null;
+  const subtitle = (!cfg.showStart || hDp < 150 || caption !== null) ? null
+    : (future ? 'Начнётся ' + sample.startFull : 'Начало: ' + sample.startFull);
+  const totalText = future
+    ? 'осталось ' + absTotal + ' ' + plural(absTotal, 'день', 'дня', 'дней')
+    : 'всего ' + sample.total + ' ' + plural(sample.total, 'день', 'дня', 'дней');
+  // Круглая дата: в высокой ячейке она идёт под разбивкой, а в широкой полосе
+  // (4×2) помещается сбоку — поэтому высоты хватает меньшей.
+  const milestoneRoom = hDp >= 170 || (wDp >= 300 && hDp >= 140);
+  const milestone = (cfg.showMilestone && milestoneRoom) ? sample.milestone : null;
+  const notes = (cfg.showNotes && hDp >= 200) ? sample.note : null;
+  const maxDigits = Math.max(String(absTotal).length, ...cells.map(x => x.n.length));
+  const fonts = fontsFor(bucket, wDp, hDp, Math.max(cells.length, 1), maxDigits, sample.title.length);
+  return {sample, bucket, w:wDp, h:hDp, c, cells, caption, subtitle, totalText,
+    milestone, notes, fonts, absTotal, future};
+}
+
+// --- рамка виджета: подложка 4dp inset, радиус 20dp (как в drawable) -------
+const INSET = 4, RADIUS = 20, PAD = {
+  tiny:[10,6,10,6], short:[14,6,14,6], shortTight:[14,4,14,4],
+  full:[12,8,12,8], listShort:[14,8,14,8], listFull:[16,12,16,12]
+};
+// Полезная площадь внутри карточки: подложка вставлена на INSET со всех сторон,
+// поэтому от размера ячейки надо отнять ещё 2×INSET. Без этого бюджет высоты
+// был на 8dp больше правды, и строки поджимались флексом.
+function innerW(m){ return m.w - INSET * 2 - m.pad[0] - m.pad[2]; }
+function innerH(m){ return m.h - INSET * 2 - m.pad[1] - m.pad[3]; }
+
+function frame(m, inner, caption, extra){
+  const p = m.pad;
+  return '<figure class="wfig"><figcaption>' + caption + '</figcaption>' +
+    '<div class="wall"><div class="wbox" style="width:' + px(m.w) + ';height:' + px(m.h) + '">' +
+    '<div class="wcard" style="left:' + px(INSET) + ';top:' + px(INSET) + ';right:' + px(INSET) +
+      ';bottom:' + px(INSET) + ';border-radius:' + px(RADIUS) + ';background:' + m.c.surface + '">' +
+      '<div class="wcontent' + (extra && extra.top ? ' top' : '') +
+        (extra && extra.noflex ? ' noflex' : '') +
+        (extra && extra.dist ? ' ' + extra.dist : '') + '" style="left:' + px(p[0]) +
+      ';top:' + px(p[1]) + ';right:' + px(p[2]) + ';bottom:' + px(p[3]) + '">' + inner + '</div>' +
+    '</div></div></div>' + (extra && extra.metrics ? '<div class="metrics">' + extra.metrics + '</div>' : '') + '</figure>';
+}
+
+// ===========================================================================
+//  Дизайн «как сейчас в приложении»
+// ===========================================================================
+function renderTinyCurrent(m){
+  m.pad = PAD.tiny;
+  const f = m.fonts, c = m.c;
+  const title = '<div style="color:' + c.muted + ';font-size:' + px(f.title) + ';line-height:1.17;' +
+    'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center">' +
+    esc(m.sample.title) + '</div>';
+  const big = '<div style="color:' + c.text + ';font-size:' + px(f.big) + ';line-height:1.06;' +
+    'font-weight:700;text-align:center">' + m.absTotal + '</div>';
+  const cap = m.caption ? '<div style="color:' + c.muted + ';font-size:' + px(f.hint) +
+    ';line-height:1.15;margin-top:' + px(1) + ';text-align:center">' + esc(m.caption) + '</div>' : '';
+  return frame(m, title + big + cap, '1×1 · TINY');
+}
+
+function renderShortCurrent(m){
+  m.pad = PAD.short;
+  const f = m.fonts, c = m.c;
+  const row1 = '<div style="display:flex;align-items:center;min-width:0">' +
+    '<div style="flex:1;min-width:0;font-weight:700;font-size:' + px(f.title) + ';line-height:1.2;' +
+      'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:' + c.text + '">' +
+      esc(m.sample.title) + '</div>' +
+    '<div style="margin-left:' + px(8) + ';flex:0 0 auto;color:' + c.accent + ';font-size:' + px(f.total) +
+      ';line-height:1.2;white-space:nowrap">' + esc(m.totalText) + '</div></div>';
+  const row2 = '<div style="display:flex;margin-top:' + px(3) + '">' + m.cells.map(cell =>
+    '<div class="cellcol" style="flex:1 1 0">' +
+      '<div style="color:' + c.text + ';font-weight:700;font-size:' + px(f.number) + ';line-height:1.15">' + cell.n + '</div>' +
+      '<div style="color:' + c.muted + ';font-size:' + px(f.label) + ';line-height:1.17;white-space:nowrap;overflow:hidden">' + cell.l + '</div>' +
+    '</div>').join('') + '</div>';
+  const caption = Math.round(m.w) + '×' + Math.round(m.h) + ' · SHORT · t' + f.title.toFixed(1) +
+    ' n' + f.number.toFixed(1) + ' l' + f.label.toFixed(1);
+  return frame(m, row1 + row2, '2×1 · как сейчас', {metrics:caption});
+}
+
+function renderFullCurrent(m){
+  m.pad = PAD.full;
+  const f = m.fonts, c = m.c;
+  const title = '<div style="color:' + c.text + ';font-weight:700;font-size:' + px(f.title) +
+    ';line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.sample.title) + '</div>';
+  const cap = m.caption ? '<div style="color:' + c.muted + ';font-size:' + px(f.hint) + ';line-height:1.17;margin-top:' + px(1) + '">' + esc(m.caption) + '</div>' : '';
+  const sub = m.subtitle ? '<div style="color:' + c.muted + ';font-size:' + px(f.hint) + ';line-height:1.17;margin-top:' + px(1) + '">' + esc(m.subtitle) + '</div>' : '';
+  const cells = '<div style="display:flex;margin-top:' + px(4) + '">' + m.cells.map(cell =>
+    '<div class="cellcol" style="flex:1 1 0">' +
+      '<div style="color:' + c.text + ';font-weight:700;font-size:' + px(f.number) + ';line-height:1.15">' + cell.n + '</div>' +
+      '<div style="color:' + c.muted + ';font-size:' + px(f.label) + ';line-height:1.17;white-space:nowrap;overflow:hidden">' + cell.l + '</div>' +
+    '</div>').join('') + '</div>';
+  const total = '<div style="margin-top:' + px(4) + ';color:' + c.accent + ';font-weight:700;font-size:' + px(f.total) +
+    ';line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.totalText) + '</div>';
+  const ms = m.milestone ? '<div style="margin-top:' + px(4) + ';color:' + c.muted + ';font-size:' + px(f.hint) + ';line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + esc(m.milestone) + '</div>' : '';
+  const notes = m.notes ? '<div style="margin-top:' + px(4) + ';color:' + c.text + ';font-size:' + px(f.notes) + ';line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">' + esc(m.notes) + '</div>' : '';
+  return frame(m, title + cap + sub + cells + total + ms + notes,
+    Math.round(m.w) + '×' + Math.round(m.h) + ' · FULL · как сейчас');
+}
+
+// ===========================================================================
+//  Новый дизайн — общие куски
+// ===========================================================================
+// Название: одна строка, кегль подбирается так, чтобы текст влез целиком.
+function fitSp(text, availDp, maxSp, minSp, factor){
+  const chars = Math.max(text.length, 1);
+  // 0.64 — средняя ширина знака для полужирного шрифта с кириллицей:
+  // при 0.58 длинные названия упирались в правый край карточки.
+  const byWidth = availDp / (chars * (factor || 0.64));
+  return Math.max(minSp, Math.min(maxSp, byWidth));
+}
+function titleLine(text, sizeSp, color, align, extra){
+  return '<div style="color:' + color + ';font-size:' + px(sizeSp) + ';line-height:1.15;' +
+    'font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
+    'text-align:' + (align || 'left') + ';min-width:0;' + (extra || '') + '">' + esc(text) + '</div>';
+}
+// Колонка «число + подпись».
+function numCol(num, label, numSp, labelSp, numColor, labelColor, opts){
+  const o = opts || {};
+  const align = o.align || 'left';
+  return '<div class="cellcol" style="' + (o.style || 'flex:1 1 0') + ';align-items:' + align + '">' +
+    '<div style="color:' + numColor + ';font-weight:' + (o.weight || 700) + ';font-size:' + px(numSp) +
+      ';line-height:1.08;white-space:nowrap;width:100%;text-align:' + align + '">' + num + '</div>' +
+    '<div style="color:' + labelColor + ';font-size:' + px(labelSp) + ';line-height:1.15;' +
+      'white-space:nowrap;width:100%;text-align:' + align + '">' + label + '</div></div>';
+}
+function divider(color, heightDp){
+  return '<div style="width:' + px(1) + ';height:' + px(heightDp) +
+    ';background:' + color + ';opacity:.55;flex:0 0 auto;margin:0 ' + px(7) + '"></div>';
+}
+
+// ===========================================================================
+// 1×1 в новом дизайне
+// ===========================================================================
+function renderTinyNew(m){
+  m.pad = PAD.tiny;
+  const f = m.fonts, c = m.c, s = m.sample;
+  const inner = innerW(m);
+  const availH = innerH(m);
+  const showLabel = m.h >= 58;
+  // Названию отданы две строки. Кегль подбираем так, чтобы текст влез целиком:
+  // 0.55 — средняя ширина знака при font-weight 600 (0.62 для него слишком
+  // пессимистично, и число из-за этого неоправданно мельчало).
+  const titleRoom = Math.max(inner - 4, 8);
+  const charsPerLineAt = sp => Math.max(titleRoom / (sp * 0.55), 3);
+  let titleSp = Math.min(9.5, Math.max(7.2, 2 * titleRoom / (s.title.length * 0.55)));
+  const titleLines = Math.min(2, Math.max(1, Math.ceil(s.title.length / charsPerLineAt(titleSp))));
+  let bigSp = f.big;
+  let labelSp = f.hint;
+  // Колонка целиком должна влезть в ячейку: считаем сумму строк и поджимаем.
+  const need = titleSp * 1.16 * titleLines + bigSp * 1.06 +
+    (showLabel ? labelSp * 1.15 : 0) + (m.caption ? labelSp * 1.15 + 2 : 0);
+  const k = Math.min(1, availH / need);
+  titleSp *= k; bigSp *= k; labelSp *= k;
+
+  const title = '<div style="color:' + c.muted + ';font-size:' + px(titleSp) + ';line-height:1.16;' +
+    'font-weight:600;text-align:center;display:-webkit-box;-webkit-line-clamp:2;' +
+    '-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word">' + esc(s.title) + '</div>';
+  const big = '<div style="color:' + c.text + ';font-size:' + px(bigSp) + ';line-height:1.06;' +
+    'font-weight:700;text-align:center;white-space:nowrap">' + m.absTotal + '</div>';
+  const label = showLabel
+    ? '<div style="color:' + c.muted + ';font-size:' + px(labelSp) + ';line-height:1.15;text-align:center">' +
+      (m.future ? 'дней осталось' : 'дней') + '</div>' : '';
+  const cap = m.caption
+    ? '<div style="margin-top:' + px(2) + ';color:' + c.muted + ';font-size:' + px(labelSp) +
+      ';line-height:1.15;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+      esc(m.caption) + '</div>' : '';
+  return frame(m, title + big + label + cap,
+    Math.round(m.w) + '×' + Math.round(m.h) + ' · TINY · title ' + titleSp.toFixed(1) +
+    'sp в ' + titleLines + ' стр. · big ' + bigSp.toFixed(1) + 'sp', {noflex:true});
+}
+
+// ===========================================================================
+// Полоса в один ряд: два варианта расположения итога
+// ===========================================================================
+function renderShortNew(m, variant){
+  m.pad = PAD.short;
+  const f = m.fonts, c = m.c, s = m.sample;
+  const inner = innerW(m);
+  const availH = innerH(m);
+  // В широкой полосе (3×1, 4×1) справа от названия помещается дата начала, а у
+  // будущей даты — дата события: иначе справа остаётся пустое поле.
+  const capText = (m.w >= 300 || m.future) ? m.caption : null;
+  const capSp = Math.min(f.hint, 9.5);
+
+  let titleSp = fitSp(s.title,
+    inner - (capText ? capText.length * capSp * 0.56 + 12 : 4), Math.min(f.title, 13), 9);
+  let heroSp = f.number * 1.28;
+  let numSp = f.number;
+  let labelSp = f.label;
+  const gap = 3;
+
+  // Блок из трёх строк должен влезть по высоте целиком, иначе подписи
+  // упираются в нижний край карточки (это и было видно на телефоне).
+  const needH = titleSp * 1.18 + gap + heroSp * 1.12 + labelSp * 1.25;
+  if (needH > availH){
+    const k = availH / needH;
+    titleSp = Math.max(8, titleSp * k);
+    heroSp *= k; numSp *= k; labelSp *= k;
+  }
+
+  // Подпись под итогом: короткое «дней» — «всего» только съедало ширину
+  // и в 2×1 отжимало колонки разбивки.
+  const totalLabel = m.future ? 'дней осталось' : 'дней';
+
+  // Колонки: итог (auto), черта, цифры разбивки (по 1fr). Числа стоят в первой
+  // строке сетки по базовой линии, подписи — во второй, поэтому «809» крупнее,
+  // но низ цифр у всех на одной линии. В RemoteViews это две LinearLayout
+  // с одинаковыми weight.
+  const hero = {num:String(m.absTotal), label:totalLabel, sp:heroSp, labelSp, color:c.accent,
+    auto:true, align: variant === 'v2' ? 'right' : 'left'};
+  const cells = m.cells.map(cl => ({num:cl.n, label:cl.l, sp:numSp, labelSp, color:c.text,
+    auto:false, align:'left'}));
+  // В узкой полосе (2×1) колонки равные — так цифры стоят ровно. В широкой
+  // (3×1, 4×1) колонки по содержимому, а лишняя ширина уходит в промежутки:
+  // иначе «2 … 2 … 18 … 1» разъезжаются по всей карточке.
+  const spread = m.w >= 300;
+  // Черта ставится только в тесной 2×1: в широкой полосе промежутки и так
+  // разделяют итог и разбивку, а черта оказывалась висеть посреди карточки.
+  const withDivider = m.cells.length > 0 && !spread;
+  const cols = variant === 'v2'
+    ? [...cells, ...(withDivider ? [{div:true}] : []), hero]
+    : [hero, ...(withDivider ? [{div:true}] : []), ...cells];
+
+  const tpl = cols.map(col => col.div ? px(1) : (col.auto || spread ? 'auto' : '1fr')).join(' ');
+  const numItems = cols.filter(col => !col.div).map(col =>
+    '<div style="color:' + col.color + ';font-weight:700;font-size:' + px(col.sp) +
+    ';line-height:1.05;white-space:nowrap;text-align:' + col.align + '">' + col.num + '</div>').join('');
+  const labelItems = cols.filter(col => !col.div).map(col =>
+    '<div style="color:' + c.muted + ';font-size:' + px(col.labelSp) +
+    ';line-height:1.12;white-space:nowrap;overflow:hidden;text-align:' + col.align + '">' + col.label + '</div>').join('');
+  const divIndex = cols.findIndex(col => col.div) + 1;
+  const dividerItem = cols.some(col => col.div)
+    ? '<div style="grid-column:' + divIndex + ';grid-row:1 / span 2;align-self:center;justify-self:center;' +
+      'width:' + px(1) + ';height:' + px(numSp * 0.95 + labelSp * 1.1) + ';background:' + c.line +
+      ';opacity:.7"></div>' : '';
+
+  const cap = capText
+    ? '<div style="flex:0 0 auto;margin-left:' + px(10) + ';color:' + c.muted + ';font-size:' + px(capSp) +
+      ';line-height:1.15;white-space:nowrap">' + esc(capText) + '</div>' : '';
+  // Название тянется на всю свободную ширину, дата прижата к правому краю.
+  const title = '<div style="display:flex;align-items:baseline;margin-bottom:' + px(gap) + '">' +
+    titleLine(s.title, titleSp, c.text, 'left', 'flex:1 1 auto') + cap + '</div>';
+  const grid = '<div style="display:grid;grid-template-columns:' + tpl + ';grid-template-rows:auto auto;' +
+    'column-gap:' + px(spread ? 14 : 6) + ';row-gap:' + px(1) + ';align-items:baseline' +
+    (spread ? ';justify-content:space-between' : '') + '">' +
+    numItems + labelItems + dividerItem + '</div>';
+
+  const metrics = Math.round(m.w) + '×' + Math.round(m.h) + ' · SHORT · title ' +
+    titleSp.toFixed(1) + 'sp · hero ' + heroSp.toFixed(1) + 'sp · num ' + numSp.toFixed(1) +
+    'sp · label ' + labelSp.toFixed(1) + 'sp · блок ' + needH.toFixed(0) + '/' + availH.toFixed(0) + 'dp';
+  return frame(m, title + grid, Math.round(m.w) + '×' + Math.round(m.h) + ' · вариант ' + variant.toUpperCase(),
+    {metrics, noflex:true});
+}
+
+// ===========================================================================
+// Крупный виджет
+// ===========================================================================
+function renderFullNew(m){
+  return (m.w >= 300 && m.h >= 120) ? renderFullWide(m) : renderFullStacked(m);
+}
+
+// Высокая ячейка (2×2, 2×3): всё столбиком — название, дата, итог, разбивка.
+function renderFullStacked(m){
+  m.pad = PAD.full;
+  const f = m.fonts, c = m.c, s = m.sample;
+  const inner = innerW(m);
+  const availH = innerH(m);
+  const gap = m.h >= 220 ? 8 : 6;
+
+  let titleSp = fitSp(s.title, inner, Math.min(f.title, 16), 10);
+  let heroSp = Math.min(f.number * 1.25, 34);
+  let numSp = f.number, labelSp = f.label, hintSp = f.hint;
+
+  let needH = titleSp * 1.16 + 2;
+  if (m.caption) needH += hintSp * 1.2;
+  if (m.subtitle) needH += hintSp * 1.2;
+  needH += gap + heroSp * 1.06;
+  if (m.cells.length) needH += gap + numSp * 1.06 + labelSp * 1.2;
+  if (m.milestone) needH += gap + hintSp * 1.2 * 2;
+  if (m.notes) needH += 4 + f.notes * 1.2 * 2;
+  // Запас 4%: реальные строки в браузере чуть выше расчётных, и в 2×3
+  // последняя строка подрезалась на 1.5dp.
+  needH *= 1.04;
+  if (needH > availH){
+    const k = Math.max(0.72, availH / needH);
+    titleSp *= k; heroSp *= k; numSp *= k; labelSp *= k; hintSp *= k;
+  }
+
+  const title = titleLine(s.title, titleSp, c.text, 'left');
+  const cap = m.caption
+    ? '<div style="margin-top:' + px(2) + ';color:' + c.muted + ';font-size:' + px(hintSp) +
+      ';line-height:1.16;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.caption) + '</div>' : '';
+  const sub = m.subtitle
+    ? '<div style="margin-top:' + px(2) + ';color:' + c.muted + ';font-size:' + px(hintSp) +
+      ';line-height:1.16;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.subtitle) + '</div>' : '';
+  const hero = '<div style="display:flex;align-items:baseline;margin-top:' + px(gap) + '">' +
+    '<span style="color:' + c.accent + ';font-weight:700;font-size:' + px(heroSp) + ';line-height:1.05">' +
+      m.absTotal + '</span>' +
+    '<span style="margin-left:' + px(6) + ';color:' + c.muted + ';font-size:' + px(f.total) +
+      ';line-height:1.1">' + (m.future ? 'дней осталось' : 'дней') + '</span></div>';
+  const cells = m.cells.length
+    ? '<div style="display:flex;margin-top:' + px(gap) + '">' + m.cells.map(cell =>
+        numCol(cell.n, cell.l, numSp, labelSp, c.text, c.muted)).join('') + '</div>'
+    : '';
+  const ms = m.milestone
+    ? '<div style="margin-top:' + px(gap) + ';color:' + c.muted + ';font-size:' + px(hintSp) +
+      ';line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' +
+      esc(m.milestone) + '</div>' : '';
+  const notes = m.notes
+    ? '<div style="margin-top:' + px(4) + ';color:' + c.text + ';font-size:' + px(f.notes) +
+      ';line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' +
+      esc(m.notes) + '</div>' : '';
+  return frame(m, title + cap + sub + hero + cells + ms + notes,
+    Math.round(m.w) + '×' + Math.round(m.h) + ' · FULL', {noflex:true});
+}
+
+// Широкая ячейка (4×2, 4×4): итог и разбивка в одну строку, круглая дата снизу.
+function renderFullWide(m){
+  m.pad = PAD.full;
+  const f = m.fonts, c = m.c, s = m.sample;
+  const inner = innerW(m);
+  const availH = innerH(m);
+  const gap = m.h >= 220 ? 12 : 8;
+  const capText = m.caption || m.subtitle;
+  let capSp = Math.min(f.hint, 10);
+  const capBase = capSp;
+
+  let titleSp = fitSp(s.title,
+    inner - (capText ? capText.length * capSp * 0.56 + 12 : 4), Math.min(f.title, 17), 10);
+  let heroSp = Math.min(f.number * 1.35, 36);
+  let numSp = f.number, labelSp = f.label, hintSp = f.hint;
+
+  let needH = titleSp * 1.16 + gap + heroSp * 1.1 + labelSp * 1.2 + gap;
+  if (m.milestone) needH += hintSp * 1.2 * 2;
+  if (m.notes) needH += 4 + f.notes * 1.2 * 2;
+  needH *= 1.04;
+  let kUsed = 1;
+  if (needH > availH){
+    const k = Math.max(0.72, availH / needH);
+    kUsed = k;
+    titleSp *= k; heroSp *= k; numSp *= k; labelSp *= k; hintSp *= k;
+  } else {
+    // Высокая широкая ячейка (4×4): подрастаем кеглями, иначе блок висит
+    // посреди пустого прямоугольника.
+    const kUp = Math.min(1.3, (availH * 0.86) / needH);
+    if (kUp > 1){
+      titleSp *= kUp; heroSp *= kUp; numSp *= kUp; labelSp *= kUp; hintSp *= kUp;
+      kUsed = kUp;
+    }
+  }
+  // Дата рядом с названием растёт вместе с ним.
+  capSp = Math.min(capBase * kUsed, 14);
+
+  const cap = capText
+    ? '<div style="flex:0 0 auto;margin-left:' + px(10) + ';color:' + c.muted + ';font-size:' + px(capSp) +
+      ';line-height:1.15;white-space:nowrap">' + esc(capText) + '</div>' : '';
+  const head = '<div style="display:flex;align-items:baseline">' +
+    titleLine(s.title, titleSp, c.text, 'left') + cap + '</div>';
+
+  const cols = [
+    {num:String(m.absTotal), label:m.future ? 'дней осталось' : 'дней',
+     sp:heroSp, labelSp, color:c.accent, auto:true},
+    ...(m.cells.length ? [{div:true}] : []),
+    ...m.cells.map(cl => ({num:cl.n, label:cl.l, sp:numSp, labelSp, color:c.text, auto:false}))
+  ];
+  const tpl = cols.map(col => col.div ? px(1) : (col.auto ? 'auto' : '1fr')).join(' ');
+  const nums = cols.filter(x => !x.div).map(col =>
+    '<div style="color:' + col.color + ';font-weight:700;font-size:' + px(col.sp) +
+    ';line-height:1.05;white-space:nowrap">' + col.num + '</div>').join('');
+  const labels = cols.filter(x => !x.div).map(col =>
+    '<div style="color:' + c.muted + ';font-size:' + px(col.labelSp) +
+    ';line-height:1.12;white-space:nowrap;overflow:hidden">' + col.label + '</div>').join('');
+  const divIndex = cols.findIndex(x => x.div) + 1;
+  const divItem = cols.some(x => x.div)
+    ? '<div style="grid-column:' + divIndex + ';grid-row:1 / span 2;align-self:center;justify-self:center;' +
+      'width:' + px(1) + ';height:' + px(numSp * 0.95 + labelSp * 1.1) + ';background:' + c.line +
+      ';opacity:.7"></div>' : '';
+  const grid = '<div style="display:grid;grid-template-columns:' + tpl + ';grid-template-rows:auto auto;' +
+    'column-gap:' + px(8) + ';row-gap:' + px(1) + ';align-items:baseline;margin-top:' + px(gap) + '">' +
+    nums + labels + divItem + '</div>';
+
+  const ms = m.milestone
+    ? '<div style="margin-top:' + px(gap - 1) + ';color:' + c.muted + ';font-size:' + px(hintSp) +
+      ';line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' +
+      esc(m.milestone) + '</div>' : '';
+  const notes = m.notes
+    ? '<div style="margin-top:' + px(4) + ';color:' + c.text + ';font-size:' + px(f.notes) +
+      ';line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' +
+      esc(m.notes) + '</div>' : '';
+  return frame(m, head + grid + ms + notes,
+    Math.round(m.w) + '×' + Math.round(m.h) + ' · FULL широкая',
+    {noflex:true, dist: m.h >= 220 ? 'between' : ''});
+}
+
+// ===========================================================================
+// Список дат
+// ===========================================================================
+function renderList(m){
+  const c = m.c;
+  const full = m.bucket === 'FULL';
+  m.pad = full ? PAD.listFull : PAD.listShort;
+  const availH = innerH(m);
+  const all = DATES.filter(d => d.total >= 0)
+    .map(d => ({n:String(d.total), t:d.title, s:'с ' + d.startShort}));
+
+  if (!full){
+    // Полоса в один ряд: записи в строку — число и название. Дату начала
+    // убираем, иначе две строки на запись не влезают в 73dp.
+    const gap = Math.max(2, Math.min(6, availH * 0.07));
+    let count = Math.max(1, Math.min(3, all.length, Math.round((availH + gap) / 22)));
+    const rowH = (availH + gap) / count - gap;
+    const numSp = Math.max(11, Math.min(16, rowH * 0.62));
+    const titleSp = Math.max(10, Math.min(13, numSp * 0.82));
+    const body = all.slice(0, count).map((r, i) =>
+      '<div style="display:flex;align-items:baseline;min-width:0;height:' + px(rowH) +
+        ';overflow:hidden;' + (i ? 'margin-top:' + px(gap) + ';' : '') + '">' +
+        '<div style="flex:0 0 auto;min-width:' + px(numSp * 1.4) + ';text-align:right;color:' + c.accent +
+          ';font-weight:700;font-size:' + px(numSp) + ';line-height:1.05">' + r.n + '</div>' +
+        '<div style="flex:1 1 0;min-width:0;margin-left:' + px(7) + ';color:' + c.text +
+          ';font-size:' + px(titleSp) + ';line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+          esc(r.t) + '</div></div>').join('');
+    return frame(m, body, Math.round(m.w) + '×' + Math.round(m.h) + ' · список, ' + count + ' строки',
+      {noflex:true});
+  }
+
+  // Крупная ячейка: шапка и записи в две строки (название и дата начала).
+  // Число строк и кегли считаются от фактической высоты — иначе последняя
+  // запись обрезалась снизу.
+  const headerSp = Math.max(8.5, Math.min(10, availH * 0.07));
+  const headerH = headerSp * 1.3;
+  const gap = Math.max(4, Math.min(9, availH * 0.045));
+  let count = Math.max(1, Math.min(5, all.length,
+    Math.round((availH - headerH) / 34)));
+  // Высота записи выводится из остатка, чтобы блок точно влез в ячейку.
+  const rowH = (availH - headerH - gap - (count - 1) * gap) / count;
+  const numSp = Math.max(12, Math.min(20, rowH * 0.55));
+  const titleSp = Math.max(10, Math.min(14, numSp * 0.72));
+  const subSp = Math.max(8.5, Math.min(10.5, numSp * 0.52));
+  const header = '<div style="color:' + c.muted + ';font-size:' + px(headerSp) +
+    ';line-height:1.3">Важные даты</div>';
+  const body = all.slice(0, count).map((r, i) =>
+    '<div style="display:flex;align-items:center;min-width:0;height:' + px(rowH) +
+      ';overflow:hidden;' + (i ? 'margin-top:' + px(gap) + ';' : '') + '">' +
+      '<div style="flex:0 0 auto;min-width:' + px(numSp * 2.3) + ';text-align:right;color:' + c.accent +
+        ';font-weight:700;font-size:' + px(numSp) + ';line-height:1.05">' + r.n + '</div>' +
+      '<div class="cellcol" style="flex:1 1 0;margin-left:' + px(8) + ';min-width:0">' +
+        '<div style="color:' + c.text + ';font-size:' + px(titleSp) +
+          ';line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(r.t) + '</div>' +
+        '<div style="color:' + c.muted + ';font-size:' + px(subSp) +
+          ';line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + r.s + '</div>' +
+      '</div></div>').join('');
+  return frame(m, header +
+    '<div style="margin-top:' + px(gap) + '">' + body + '</div>',
+    Math.round(m.w) + '×' + Math.round(m.h) + ' · список, ' + count + ' строк', {noflex:true});
+}
+function renderEmpty(m){
+  m.pad = PAD.full;
+  const c = m.c;
+  const fs = m.bucket === 'TINY' ? 10 : m.bucket === 'SHORT' ? 10 : 11;
+  return frame(m, '<div style="color:' + c.muted + ';font-size:' + px(fs) + ';line-height:1.3;text-align:center">' +
+    'Дата не выбрана.<br>Нажмите, чтобы выбрать.</div>',
+    Math.round(m.w) + '×' + Math.round(m.h) + ' · пусто', {noflex:true});
+}
+
+// ===========================================================================
+//  Сборка страницы
+// ===========================================================================
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+const SIZES_SMALL = [
+  {label:'1×1',            w:72,  h:72},
+  {label:'1×1 крупная',    w:84,  h:84},
+  {label:'2×1',            w:212, h:73},
+  {label:'3×1',            w:340, h:73},
+  {label:'4×1',            w:470, h:73}
+];
+const SIZES_BIG = [
+  {label:'2×2',            w:212, h:147},
+  {label:'4×2',            w:470, h:147},
+  {label:'2×3',            w:212, h:220},
+  {label:'4×4',            w:470, h:300}
+];
+
+let state = {design:'v1', palette:'DEFAULT', theme:'both', metrics:false};
+
+function themes(){ return state.theme === 'both' ? [true, false] : [state.theme === 'dark']; }
+
+function cfgFor(dark, design){
+  return {palette:state.palette, dark, showStart:true, showMilestone:true, showNotes:true,
+    // В новом дизайне часы/минуты в разбивке не показываем (см. modelFor).
+    hideTime:(design || state.design) !== 'current'};
+}
+
+function widget(sample, w, h, dark, variant, design){
+  const d = design || state.design;
+  const m = modelFor(sample, w, h, cfgFor(dark, d));
+  const v = variant || (d === 'current' ? null : d);
+  if (d === 'current'){
+    if (m.bucket === 'TINY') return renderTinyCurrent(m);
+    if (m.bucket === 'SHORT') return renderShortCurrent(m);
+    return renderFullCurrent(m);
+  }
+  if (m.bucket === 'TINY') return renderTinyNew(m);
+  if (m.bucket === 'SHORT') return renderShortNew(m, v);
+  return renderFullNew(m);
+}
+
+function section(title, note, body){
+  return '<section><h2>' + title + '</h2>' + (note ? '<p class="note">' + note + '</p>' : '') +
+    '<div class="grid">' + body + '</div></section>';
+}
+
+function paletteStrip(ts){
+  return ts.map(dark => Object.keys(PAL).map(k => {
+    const saved = state.palette;
+    state.palette = k;
+    const html = widget(DATES[0], 212, 73, dark);
+    state.palette = saved;
+    return html;
+  }).join('')).join('');
+}
+
+const SECTIONS = [
+  {
+    id:'compare', title:'Сравнение: как сейчас и как предлагаю',
+    note:'Слева текущий виджет, справа новый. Размер 2×1 — тот, что стоит у вас на главном экране.',
+    build: ts => ts.map(dark => [DATES[0], DATES[2]].map(sp =>
+      widget(sp, 212, 73, dark, null, 'current') +
+      widget(sp, 212, 73, dark, null, 'v1')).join('')).join('')
+  },
+  {
+    id:'home', title:'Три виджета на главном экране',
+    note:'Те же даты, что стоят у вас: «Иван бокс», «Не курю», «владею Киа Спортейдж», все 2×1.',
+    build: ts => ts.map(dark => [DATES[0], DATES[1], DATES[2]]
+      .map(s => widget(s, 212, 73, dark)).join('')).join('')
+  },
+  {
+    id:'hard', title:'Сложные случаи',
+    note:'Длинные названия, будущая дата (обратный счёт), четырёхзначное число, заметка и круглая дата.',
+    build: ts => ts.map(dark =>
+      widget(DATES[2], 212, 73, dark) + widget(DATES[3], 212, 73, dark) +
+      widget(DATES[4], 212, 73, dark) + widget(DATES[4], 470, 73, dark) +
+      widget(DATES[4], 72, 72, dark) + widget(DATES[2], 72, 72, dark) +
+      widget(DATES[2], 212, 220, dark)).join('')
+  },
+  {
+    id:'small', title:'Размеры от 1×1 до 4×1',
+    note:'Одна и та же дата в маленькой ячейке и в полосах разной ширины.',
+    build: ts => ts.map(dark => SIZES_SMALL
+      .map(s => widget(DATES[0], s.w, s.h, dark)).join('')).join('')
+  },
+  {
+    id:'big', title:'Размеры от 2×2 до 4×4',
+    note:'Крупные ячейки: дата начала, итог, разбивка и круглая дата.',
+    build: ts => ts.map(dark => SIZES_BIG
+      .map(s => widget(DATES[0], s.w, s.h, dark)).join('')).join('')
+  },
+  {
+    id:'palette', title:'Все цвета (2×1)',
+    note:'Семь палитр: подложка и цвет итога. Выбираются в настройке каждого виджета.',
+    build: paletteStrip
+  },
+  {
+    id:'list', title:'Список дат (режим «несколько дат»)',
+    note:'Короткий список в полосе и подробный в крупной ячейке.',
+    build: ts => ts.map(dark =>
+      renderList(modelFor(DATES[0], 212, 73, cfgFor(dark)), false) +
+      renderList(modelFor(DATES[0], 212, 147, cfgFor(dark)), true) +
+      renderList(modelFor(DATES[0], 470, 147, cfgFor(dark)), true)).join('')
+  },
+  {
+    id:'empty', title:'Пока дата не выбрана',
+    note:'Состояние сразу после установки виджета: подсказка и нажатие на настройку.',
+    build: ts => ts.map(dark =>
+      renderEmpty(modelFor(DATES[0], 212, 73, cfgFor(dark))) +
+      renderEmpty(modelFor(DATES[0], 212, 147, cfgFor(dark)))).join('')
+  }
+];
+
+function paint(){
+  state.design = document.getElementById('design').value;
+  state.palette = document.getElementById('palette').value;
+  state.theme = document.getElementById('theme').value;
+  state.metrics = document.getElementById('metrics').checked;
+  state.view = document.getElementById('view').value;
+
+  const ts = themes();
+  const html = SECTIONS
+    .filter(s => state.view === 'all' || s.id === state.view)
+    .map(s => section(s.title, s.note, s.build(ts)))
+    .join('');
+  document.getElementById('root').innerHTML = html;
+}
+
+// На телефоне честные 2 px на dp не влезают в ширину экрана. Поджимаем масштаб,
+// пока страница не перестанет ехать вбок; значение слайдера при этом не меняем.
+let lastAsked = null, lastFit = null;
+function render(){
+  const asked = parseFloat(document.getElementById('density').value);
+  let d = (lastFit !== null && lastAsked === asked) ? Math.min(asked, lastFit) : asked;
+  for (let i = 0; i < 14; i++){
+    D = d;
+    paint();
+    // Смотрим не на страницу, а на сами строки карточек: они прокручиваются
+    // внутри себя и не растягивают body, но нам нужно, чтобы влезало целиком.
+    const over = [...document.querySelectorAll('.grid')]
+      .some(g => g.scrollWidth - g.clientWidth > 1);
+    if (!over) break;
+    if (d <= 1) break;
+    d = Math.max(1, Math.round((d - 0.1) * 100) / 100);
+  }
+  lastAsked = asked; lastFit = d;
+  const el = document.getElementById('densityVal');
+  el.textContent = Math.abs(d - asked) < 0.001 ? String(asked) : d.toFixed(2) + ' (вписано)';
+  fitWide();
+}
+
+// Широкая карточка (4×1, 4×2, 4×4) бывает шире телефона: в жизни она занимает
+// всю ширину экрана, а на стенде нарисована по числу ячеек. Поджимаем её целиком,
+// чтобы ничего не обрезалось и не приходилось свайпать.
+function fitWide(){
+  document.querySelectorAll('.grid').forEach(g => {
+    const avail = g.clientWidth;
+    g.querySelectorAll('.wfig').forEach(f => {
+      f.style.zoom = '';
+      const w = f.getBoundingClientRect().width;
+      if (w > avail + 1) f.style.zoom = Math.max(0.55, (avail - 2) / w).toFixed(3);
+    });
+  });
+}
+
+// Параметры в адресе: index.html?design=v1&theme=dark&density=2&view=small
+(function initFromUrl(){
+  const q = new URLSearchParams(location.search);
+  const set = (id, key) => {
+    const v = q.get(key);
+    if (v && document.getElementById(id)) document.getElementById(id).value = v;
+  };
+  set('design', 'design');
+  set('palette', 'palette');
+  set('theme', 'theme');
+  set('density', 'density');
+  set('view', 'view');
+  if (q.get('metrics') === '1') document.getElementById('metrics').checked = true;
+})();
+
+['design','palette','theme','metrics','view'].forEach(id =>
+  document.getElementById(id).addEventListener('change', render));
+document.getElementById('density').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
